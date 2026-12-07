@@ -1,0 +1,14 @@
+﻿# Publie une nouvelle version de Jmb Optimizer : tes potes verront le bouton « Mise à jour » en ouvrant l'appli.
+# Exemple : clic droit > Exécuter avec PowerShell, ou  .\Publier.ps1 1.1.0 "Nouveau test DNS"
+param([Parameter(Mandatory)][version]$Version, [string]$Notes = 'Améliorations et corrections.')
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$avant = [version]"$(Get-Content version.txt)".Trim()
+if ($Version -le $avant) { throw "La version doit être plus grande que $avant." }
+Set-Content version.txt "$Version" -Encoding Ascii
+$zip = Join-Path $env:TEMP 'JmbOptimizer.zip'
+Compress-Archive -Path Interface.ps1, Nettoyage.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, LISEZMOI.md -DestinationPath $zip -Force
+git add -A; git commit -m "v$Version : $Notes"; git push
+if ($LASTEXITCODE) { throw 'git push a échoué' }
+gh release create "v$Version" $zip --title "Jmb Optimizer $Version" --notes $Notes
+"Publié. Lien pour tes potes : https://github.com/Triplex78654/jmb-optimizer/releases/latest/download/JmbOptimizer.zip"
