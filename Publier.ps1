@@ -7,7 +7,7 @@ $avant = [version]"$(Get-Content version.txt)".Trim()
 if ($Version -le $avant) { throw "La version doit être plus grande que $avant." }
 Set-Content version.txt "$Version" -Encoding Ascii
 $zip = Join-Path $env:TEMP 'JmbOptimizer.zip'
-Compress-Archive -Path Interface.ps1, Nettoyage.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, LISEZMOI.md -DestinationPath $zip -Force
+Compress-Archive -Path Interface.ps1, Nettoyage.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath $zip -Force
 git add -A; git commit -m "v$Version : $Notes"; git push
 if ($LASTEXITCODE) { throw 'git push a échoué' }
 gh release create "v$Version" $zip --title "Jmb Optimizer $Version" --notes $Notes
