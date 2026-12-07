@@ -201,7 +201,8 @@ $($cartes -join "`n")
 "@
 
 $win = [Windows.Markup.XamlReader]::Parse($xaml)
-if (Test-Path "$dir\icone.ico") { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$dir\icone.ico") }
+# OnLoad : l'icône est lue puis le fichier relâché ; sinon il reste verrouillé et la mise à jour ne peut pas le remplacer.
+if (Test-Path "$dir\icone.ico") { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$dir\icone.ico", 'None', 'OnLoad') }
 $el = @{}
 foreach ($n in 'Maj', 'Version', 'Min', 'Close', 'Ring', 'Spinner', 'Score', 'ScoreLabel', 'Analyse', 'Lancer', 'ToutMaj', 'Status', 'Boost', 'BoostInfo', 'Cpu', 'Gpu', 'Ram', 'Disk',
                'TJunk', 'TDrv', 'TDns', 'TVir', 'Demarrage', 'Desinstaller', 'GrosFichiers', 'Journal', 'Log') { $el[$n] = $win.FindName($n) }
