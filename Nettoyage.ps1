@@ -22,7 +22,8 @@ function Taille($o) { if (-not $o) { 'taille inconnue' } elseif ($o -ge 1GB) { '
 
 # Logiciels à mettre à jour, lus dans le tableau de « winget upgrade » (colonnes repérées sur l'en-tête, quelle que soit la langue).
 function Get-Logiciels {
-    $o = @(winget upgrade --accept-source-agreements --disable-interactivity | ForEach-Object { ("$_" -split "`r")[-1] })
+    # --include-unknown : aussi les programmes installés sans numéro de version (Battle.net, Roblox...), signalés à part.
+    $o = @(winget upgrade --include-unknown --accept-source-agreements --disable-interactivity | ForEach-Object { ("$_" -split "`r")[-1] })
     $i = 0; while ($i -lt $o.Count -and $o[$i] -notmatch '^-{20,}') { $i++ }
     if ($i -ge $o.Count -or $i -eq 0) { return }
     $col = @([regex]::Matches($o[$i - 1], '\S+') | ForEach-Object Index)  # Nom, Id, Version, Disponible, Source
@@ -30,7 +31,7 @@ function Get-Logiciels {
     foreach ($l in $o[($i + 1)..($o.Count - 1)]) {
         if ($l.Length -le $col[3]) { break }  # fin du tableau
         $c = for ($k = 0; $k -lt 4; $k++) { $fin = if ($k + 1 -lt $col.Count) { [math]::Min($col[$k + 1], $l.Length) } else { $l.Length }; $l.Substring($col[$k], $fin - $col[$k]).Trim() }
-        if ($c[1] -match '^[\w.+-]+$' -and $c[3]) { [pscustomobject]@{ Nom = $c[0]; Id = $c[1]; Version = $c[2]; Dispo = $c[3] } }  # ID tronqué (…) : ignoré
+        if ($c[1] -match '^[\w.+-]+$' -and $c[3]) { [pscustomobject]@{ Nom = $c[0]; Id = $c[1]; Version = $c[2]; Dispo = $c[3]; Inconnu = $c[2] -notmatch '^\d' } }  # ID tronqué (…) : ignoré ; « Unknown » = version inconnue
     }
 }
 # Poids du téléchargement : adresse de l'installeur (ligne avant le SHA256 dans « winget show »), puis taille demandée au serveur. 8 à la fois.
@@ -201,7 +202,7 @@ if (($Choix -split ',') -contains 'logiciels') {
     elseif ($installer) {
         foreach ($id in $selLogi) {
             "`nMise à jour de $id..."
-            winget upgrade --id $id --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Null
+            winget upgrade --id $id --exact --silent --include-unknown --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Null
             "  $id : $(if ($LASTEXITCODE) { "ÉCHEC (code $LASTEXITCODE, ferme le logiciel et réessaie)" } else { 'mis à jour' })"
         }
     } else {
@@ -209,10 +210,11 @@ if (($Choix -split ',') -contains 'logiciels') {
         $logi = @(Get-Logiciels)
         if ($logi) {
             $tailles = Get-Taille $logi.Id
-            "$($logi.Count) logiciel(s) à mettre à jour :"
-            foreach ($p in $logi) {
-                "  - {0} {1} -> {2} ({3})" -f $p.Nom, $p.Version, $p.Dispo, (Taille $tailles[$p.Id])
-                if ($Fenetre) { "##maj|logiciel|$($p.Id)|$($p.Nom) $($p.Version) → $($p.Dispo)|$($tailles[$p.Id])" }
+            # Version inconnue : winget ne sait pas si c'est à jour, la mise à jour peut réinstaller la même version. Pas comptée dans la note.
+            "$(@($logi | Where-Object { -not $_.Inconnu }).Count) logiciel(s) à mettre à jour, $(@($logi | Where-Object Inconnu).Count) à version inconnue :"
+            foreach ($p in $logi | Sort-Object Inconnu) {
+                "  - {0} {1} -> {2} ({3})" -f $p.Nom, $(if ($p.Inconnu) { 'version inconnue' } else { $p.Version }), $p.Dispo, (Taille $tailles[$p.Id])
+                if ($Fenetre) { "##maj|$(if ($p.Inconnu) { 'inconnu' } else { 'logiciel' })|$($p.Id)|$($p.Nom) $(if ($p.Inconnu) { '?' } else { $p.Version }) → $($p.Dispo)|$($tailles[$p.Id])" }
             }
         } else { 'Logiciels : tout est à jour.' }
     }

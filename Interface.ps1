@@ -282,7 +282,7 @@ function Read-Ligne([string]$l) {
     }
     elseif ($l -match '^=== Libéré : ([\d\s,\.]+) Go') { $script:r.Go = [double](($Matches[1] -replace '\s', '') -replace ',', '.'); $el.TJunk.Text = '{0:N2} Go' -f $script:r.Go }
     elseif ($l -match '^(\d+) mise\(s\) à jour Windows') { $script:r.Drv = [int]$Matches[1]; Update-TMaj }
-    elseif ($l -match '^(\d+) logiciel\(s\) à mettre à jour') { $script:r.Logi = [int]$Matches[1]; Update-TMaj }
+    elseif ($l -match '^(\d+) logiciel\(s\) à mettre à jour') { $script:r.Logi = [int]$Matches[1]; Update-TMaj }  # seulement ceux à version connue
     elseif ($l -match '^(Windows Update|Logiciels) : tout est à jour') { Update-TMaj }
     elseif ($l -match 'ATTENTION : (\d+) menace') { $script:r.Vir = [int]$Matches[1]; $el.TVir.Text = $Matches[1]; $el.TVir.Foreground = & $couleur '#F87171' }
     elseif ($l -match 'Aucune menace') { $el.TVir.Text = '0'; $el.TVir.Foreground = & $couleur '#4ADE80' }
@@ -389,10 +389,11 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
 # --- Tout mettre à jour : tu coches ce que tu installes, avec le poids de chaque téléchargement.
 function Show-ChoixMaj {
     if (-not $script:majListe.Count) { $el.Status.Text = 'Tout est à jour.'; return }
-    $genres = @{ windows = 'Windows'; pilote = 'Pilote (point de restauration créé avant)'; gpu = 'Carte graphique : déconseillé, passe par AMD Adrenalin ou NVIDIA App'; logiciel = 'Logiciel' }
-    $ordre = @{ windows = 0; pilote = 1; gpu = 2; logiciel = 3 }
+    $genres = @{ windows = 'Windows'; pilote = 'Pilote (point de restauration créé avant)'; gpu = 'Carte graphique : déconseillé, passe par AMD Adrenalin ou NVIDIA App'; logiciel = 'Logiciel'
+                 inconnu = 'Logiciel à version inconnue : peut juste réinstaller la même version (souvent il se met à jour tout seul)' }
+    $ordre = @{ windows = 0; pilote = 1; gpu = 2; logiciel = 3; inconnu = 4 }
     $items = foreach ($m in $script:majListe | Sort-Object { $ordre[$_.Genre] }, Nom) {
-        [pscustomobject]@{ Texte = "$($m.Nom)   ·   $(Taille $m.Octets)"; Detail = $genres[$m.Genre]; Valeur = $m.Id; Coche = $m.Genre -ne 'gpu'; Octets = $m.Octets }
+        [pscustomobject]@{ Texte = "$($m.Nom)   ·   $(Taille $m.Octets)"; Detail = $genres[$m.Genre]; Valeur = $m.Id; Coche = $m.Genre -notin 'gpu', 'inconnu'; Octets = $m.Octets }
     }
     $choix = @(Show-Choix 'Choisis les mises à jour' 'Décoche ce que tu ne veux pas installer. Ferme les logiciels concernés avant (sinon leur mise à jour peut échouer).' $items 'METTRE À JOUR' -Recherche)
     if ($choix) { Start-Tache 'majpilotes,logiciels' $false (($choix | ForEach-Object Valeur) -join ',') }
