@@ -2,7 +2,8 @@
 # -Simulation : montre ce qui serait libéré sans rien supprimer.  -Cookies : vide aussi les cookies (déconnecte des sites).
 # -Choix temp,navig,... : ne fait que les parties cochées dans Interface.ps1 (sans -Choix : tout sauf cookies, comme le dimanche).
 # -Fenetre : lancé par Interface.ps1, qui affiche la sortie ; aucune question posée (DNS : « dnsauto » coché = passer sur le plus rapide).
-param([switch]$Simulation, [switch]$Cookies, [switch]$Auto, [string]$Choix, [switch]$Fenetre)
+# -Selection : mises à jour cochées dans l'appli (ID Windows Update ou ID winget) ; rien n'est installé sans elle.
+param([switch]$Simulation, [switch]$Cookies, [switch]$Auto, [string]$Choix, [switch]$Fenetre, [string]$Selection)
 if ($Fenetre) { [Console]::OutputEncoding = [Text.Encoding]::UTF8 }  # sinon les accents arrivent cassés dans la fenêtre
 
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -10,9 +11,49 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     Start-Process powershell -ArgumentList $a -Verb RunAs; exit
 }
 
-Start-Transcript "$PSScriptRoot\journal.txt" -Append | Out-Null  # garde une trace de chaque passage, même invisible (dimanche)
+$journal = "$PSScriptRoot\journal.txt"
+if ((Get-Item $journal -ErrorAction SilentlyContinue).Length -gt 1MB) { $fin = Get-Content $journal -Tail 5000 -Encoding UTF8; Set-Content $journal $fin -Encoding UTF8 }  # garde seulement la fin
+Start-Transcript $journal -Append | Out-Null  # garde une trace de chaque passage, même invisible (dimanche)
 $alertes = @()
 function Veut([string]$id) { -not $Choix -or ($Choix -split ',') -contains $id }
+function Fait([string]$id) { if ($Fenetre) { "@@$id" } }  # repère lu par Interface.ps1 pour le pourcentage
+function Taille($o) { if (-not $o) { 'taille inconnue' } elseif ($o -ge 1GB) { '{0:N1} Go' -f ($o / 1GB) } else { '{0:N0} Mo' -f [math]::Max(1, $o / 1MB) } }
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+# Logiciels à mettre à jour, lus dans le tableau de « winget upgrade » (colonnes repérées sur l'en-tête, quelle que soit la langue).
+function Get-Logiciels {
+    $o = @(winget upgrade --accept-source-agreements --disable-interactivity | ForEach-Object { ("$_" -split "`r")[-1] })
+    $i = 0; while ($i -lt $o.Count -and $o[$i] -notmatch '^-{20,}') { $i++ }
+    if ($i -ge $o.Count -or $i -eq 0) { return }
+    $col = @([regex]::Matches($o[$i - 1], '\S+') | ForEach-Object Index)  # Nom, Id, Version, Disponible, Source
+    if ($col.Count -lt 4) { return }
+    foreach ($l in $o[($i + 1)..($o.Count - 1)]) {
+        if ($l.Length -le $col[3]) { break }  # fin du tableau
+        $c = for ($k = 0; $k -lt 4; $k++) { $fin = if ($k + 1 -lt $col.Count) { [math]::Min($col[$k + 1], $l.Length) } else { $l.Length }; $l.Substring($col[$k], $fin - $col[$k]).Trim() }
+        if ($c[1] -match '^[\w.+-]+$' -and $c[3]) { [pscustomobject]@{ Nom = $c[0]; Id = $c[1]; Version = $c[2]; Dispo = $c[3] } }  # ID tronqué (…) : ignoré
+    }
+}
+# Poids du téléchargement : adresse de l'installeur (ligne avant le SHA256 dans « winget show »), puis taille demandée au serveur. 8 à la fois.
+function Get-Taille([string[]]$ids) {
+    $pool = [runspacefactory]::CreateRunspacePool(1, 8); $pool.Open()
+    $taches = foreach ($id in $ids) {
+        $ps = [powershell]::Create().AddScript({
+            param($id)
+            $o = @(winget show --id $id --exact --accept-source-agreements --disable-interactivity)
+            for ($k = 1; $k -lt $o.Count; $k++) {
+                if ($o[$k] -match ':\s*[0-9a-fA-F]{64}\s*$' -and $o[$k - 1] -match '(https?://\S+)') {
+                    try { return [long](Invoke-WebRequest $Matches[1] -Method Head -UseBasicParsing -TimeoutSec 10).Headers['Content-Length'] } catch { return 0 }
+                }
+            }
+            0
+        }).AddArgument($id)
+        $ps.RunspacePool = $pool
+        @{ Id = $id; Ps = $ps; H = $ps.BeginInvoke() }
+    }
+    $r = @{}
+    foreach ($t in $taches) { try { $r[$t.Id] = @($t.Ps.EndInvoke($t.H))[-1] } catch {}; $t.Ps.Dispose() }
+    $pool.Close(); $r
+}
 $L = $env:LOCALAPPDATA; $R = $env:APPDATA
 $total = 0
 function Clear-Place([string]$label, [string[]]$paths, [int]$olderDays = 0) {
@@ -37,15 +78,15 @@ $cache += "$L\Opera Software\*\Cache", "$R\Opera Software\*\Code Cache", "$R\Ope
 
 "=== Nettoyage $(if ($Simulation) { '(SIMULATION, rien n''est supprimé)' }) ==="
 if (Veut temp)  { Clear-Place 'Fichiers temporaires (utilisateur)' @("$env:TEMP\*") 1
-                 Clear-Place 'Fichiers temporaires (Windows)'     @("$env:windir\Temp\*") 1 }
-if (Veut navig) { Clear-Place 'Caches des navigateurs/Discord'     $cache }
-if (Veut crash) { Clear-Place 'Rapports de plantage'               @("$L\CrashDumps", "$env:ProgramData\Microsoft\Windows\WER\ReportArchive", "$env:ProgramData\Microsoft\Windows\WER\ReportQueue", "$env:windir\Minidump", "$env:windir\LiveKernelReports\*.dmp") }
-if (Veut minia) { Clear-Place 'Miniatures de l''explorateur'       @("$L\Microsoft\Windows\Explorer\thumbcache_*.db") }
-if (Veut logs)  { Clear-Place 'Journaux Windows (CBS, logs)'       @("$env:windir\Logs\CBS\*.log", "$env:windir\Logs\DISM\*.log") 7 }
-if (Veut amd)   { Clear-Place "Restes d'installation AMD (C:\AMD)" @("C:\AMD") }
+                 Clear-Place 'Fichiers temporaires (Windows)'     @("$env:windir\Temp\*") 1; Fait temp }
+if (Veut navig) { Clear-Place 'Caches des navigateurs/Discord'     $cache; Fait navig }
+if (Veut crash) { Clear-Place 'Rapports de plantage'               @("$L\CrashDumps", "$env:ProgramData\Microsoft\Windows\WER\ReportArchive", "$env:ProgramData\Microsoft\Windows\WER\ReportQueue", "$env:windir\Minidump", "$env:windir\LiveKernelReports\*.dmp"); Fait crash }
+if (Veut minia) { Clear-Place 'Miniatures de l''explorateur'       @("$L\Microsoft\Windows\Explorer\thumbcache_*.db"); Fait minia }
+if (Veut logs)  { Clear-Place 'Journaux Windows (CBS, logs)'       @("$env:windir\Logs\CBS\*.log", "$env:windir\Logs\DISM\*.log") 7; Fait logs }
+if (Veut amd)   { Clear-Place "Restes d'installation AMD (C:\AMD)" @("C:\AMD"); Fait amd }
 if ($Cookies -or ($Choix -split ',') -contains 'cookies') {
     $ck = foreach ($u in $chromium) { "$u\*\Network\Cookies" }; $ck += "$R\Opera Software\*\Network\Cookies", "$L\Mozilla\Firefox\Profiles\*\cookies.sqlite"
-    Clear-Place 'Cookies (déconnexion des sites)' $ck
+    Clear-Place 'Cookies (déconnexion des sites)' $ck; Fait cookies
 }
 
 if (-not $Simulation) {
@@ -54,63 +95,135 @@ if (-not $Simulation) {
         Clear-Place 'Téléchargements Windows Update' @("$env:windir\SoftwareDistribution\Download\*")
         Start-Service wuauserv, bits -ErrorAction SilentlyContinue
         try { Delete-DeliveryOptimizationCache -Force -ErrorAction Stop; 'Cache d''optimisation de distribution  vidé' } catch {}
+        Fait wu
     }
-    if (Veut corbeille) { Clear-RecycleBin -Force -ErrorAction SilentlyContinue; 'Corbeille                          vidée' }
-    if (Veut dism) { 'Composants Windows obsolètes (DISM), patience...'; Dism.exe /Online /Cleanup-Image /StartComponentCleanup /Quiet /NoRestart | Out-Null }
+    if (Veut corbeille) { Clear-RecycleBin -Force -ErrorAction SilentlyContinue; 'Corbeille                          vidée'; Fait corbeille }
+    if (Veut dism) { 'Composants Windows obsolètes (DISM), patience...'; Dism.exe /Online /Cleanup-Image /StartComponentCleanup /Quiet /NoRestart | Out-Null; Fait dism }
     # Sans option, Windows choisit selon le disque : TRIM pour un SSD, défragmentation pour un disque dur (défragmenter un SSD l'userait).
-    if (Veut optim) { 'Optimisation des disques (SSD : TRIM, disque dur : défragmentation)...'; Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 'Fixed' } | ForEach-Object { Optimize-Volume -DriveLetter $_.DriveLetter -ErrorAction SilentlyContinue } }
+    if (Veut optim) { 'Optimisation des disques (SSD : TRIM, disque dur : défragmentation)...'; Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 'Fixed' } | ForEach-Object { Optimize-Volume -DriveLetter $_.DriveLetter -ErrorAction SilentlyContinue }; Fait optim }
     if (Veut antivirus) {
-        'Analyse rapide antivirus (Defender)...'; Start-MpScan -ScanType QuickScan -ErrorAction SilentlyContinue
-        $t = Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -gt (Get-Date).AddMinutes(-30) }
-        if ($t) { $alertes += "$(@($t).Count) menace(s) trouvée(s) : voir Sécurité Windows"; "ATTENTION : $(@($t).Count) menace(s) trouvée(s), voir Sécurité Windows > Historique de protection" } else { 'Aucune menace trouvée.' }
+        # Avec un autre antivirus (Avast, Norton...), Defender est coupé : ne pas annoncer « aucune menace » sans avoir analysé.
+        $st = Get-MpComputerStatus -ErrorAction SilentlyContinue
+        if (-not $st.AntivirusEnabled -or $st.AMRunningMode -notin @($null, 'Normal')) {
+            $av = (Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | Where-Object displayName -notmatch 'Defender').displayName -join ', '
+            "Antivirus : Defender n'est pas l'antivirus actif$(if ($av) { " ($av protège le PC)" }), lance une analyse depuis ton antivirus."
+        } else {
+            'Analyse rapide antivirus (Defender)...'
+            try {
+                Start-MpScan -ScanType QuickScan -ErrorAction Stop
+                $t = Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -gt (Get-Date).AddMinutes(-30) }
+                if ($t) { $alertes += "$(@($t).Count) menace(s) trouvée(s) : voir Sécurité Windows"; "ATTENTION : $(@($t).Count) menace(s) trouvée(s), voir Sécurité Windows > Historique de protection" } else { 'Aucune menace trouvée.' }
+            } catch { "Antivirus : analyse impossible ($($_.Exception.Message))."; $alertes += 'Analyse antivirus impossible : lance-la depuis Sécurité Windows' }
+        }
+        Fait antivirus
+    }
+    if (($Choix -split ',') -contains 'sfc') {  # jamais le dimanche : trop long
+        'Réparation des fichiers Windows (sfc), 5 à 15 minutes...'; sfc.exe /scannow | Out-Null
+        "Réparation terminée (détails : $env:windir\Logs\CBS\CBS.log)."; Fait sfc
     }
 }
 
-# Pilotes : vérification ; installation seulement si « majpilotes » est coché (jamais le dimanche).
-$installer = ($Choix -split ',') -contains 'majpilotes' -and -not $Simulation
-if ((Veut pilotes) -or $installer) {
-"`nRecherche de pilotes plus récents (Windows Update), patience..."
+# Santé : disques, place libre, redémarrage en attente. Ne change rien.
+if (Veut sante) {
+    "`nSanté du PC :"
+    foreach ($d in Get-PhysicalDisk | Where-Object BusType -ne 'USB') {
+        $usure = ($d | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue).Wear
+        $ok = $d.HealthStatus -eq 'Healthy'
+        "  Disque {0} : {1}{2}" -f $d.FriendlyName, $(if ($ok) { 'en bonne santé' } else { "PROBLÈME ($($d.HealthStatus)), sauvegarde tes fichiers" }), $(if ($usure) { ", usure $usure %" })
+        if (-not $ok) { $alertes += "Disque $($d.FriendlyName) en mauvaise santé : sauvegarde tes fichiers" }
+        elseif ($usure -ge 90) { $alertes += "Disque $($d.FriendlyName) usé à $usure % : prévois de le remplacer" }
+    }
+    $c = Get-Volume ($env:SystemDrive.TrimEnd(':'))
+    $pct = 100 * $c.SizeRemaining / $c.Size
+    "  Disque {0} : {1:N0} Go libres ({2:N0} %){3}" -f $env:SystemDrive, ($c.SizeRemaining / 1GB), $pct, $(if ($pct -lt 10) { ', presque plein : Windows ralentit' })
+    if ($pct -lt 10) { $alertes += "Disque $env:SystemDrive presque plein ({0:N0} %)" -f $pct }
+    if ((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')) {
+        '  Redémarrage en attente : redémarre pour finir les mises à jour.'; $alertes += 'Redémarre le PC pour finir les mises à jour'
+    } else { '  Pas de redémarrage en attente.' }
+    Fait sante
+}
+
+# Windows Update (Windows + pilotes) : liste avec la taille ; installe seulement ce qui a été coché dans l'appli (-Selection), jamais le dimanche.
+$installer = ($Choix -split ',') -contains 'majpilotes' -and $Selection -and -not $Simulation
+$sel = @($Selection -split ',' | Where-Object { $_ })
+$selWu = @($sel | Where-Object { $_ -match '^[0-9a-f]{8}-[0-9a-f]{4}-' })  # ID Windows Update ; le reste = ID winget
+if ((Veut pilotes) -or ($installer -and $selWu)) {
+"`nRecherche des mises à jour Windows et pilotes (Windows Update), patience..."
 try {
     $wus = New-Object -ComObject Microsoft.Update.Session
-    $maj = $wus.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Driver'").Updates
+    $maj = $wus.CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0").Updates
     if ($maj.Count) {
-        "$($maj.Count) pilote(s) à mettre à jour :"
-        foreach ($u in $maj) { "  - $($u.Title)" }
+        "$($maj.Count) mise(s) à jour Windows et pilotes disponible(s) :"
+        foreach ($u in $maj) {
+            # Carte graphique signalée à part : Windows Update propose souvent un pilote AMD/NVIDIA plus VIEUX que celui d'Adrenalin.
+            $genre = if ($u.Type -ne 2) { 'windows' } elseif ($u.DriverClass -eq 'Display') { 'gpu' } else { 'pilote' }
+            "  - {0} ({1})" -f $u.Title, (Taille $u.MaxDownloadSize)
+            if ($Fenetre) { "##maj|$genre|$($u.Identity.UpdateID)|$($u.Title)|$($u.MaxDownloadSize)" }
+        }
         if (-not $installer) {
-            $alertes += "$($maj.Count) pilote(s) à mettre à jour (coche « Installer les pilotes » dans l'appli)"
+            $alertes += "$($maj.Count) mise(s) à jour Windows et pilotes : ouvre Jmb Optimizer > Tout mettre à jour"
         } else {
-            # Pas la carte graphique : Windows Update propose souvent un pilote AMD plus VIEUX que celui d'Adrenalin.
+            $choisies = @(foreach ($u in $maj) { if ($u.Identity.UpdateID -in $selWu) { $u } })
+            if (@($choisies | Where-Object Type -eq 2).Count) {
+                # Pas de pilote sans retour arrière possible. Point refusé car un autre a moins de 24 h : pas d'erreur, il sert.
+                $ok = $false
+                foreach ($essai in 1, 2) {
+                    try { Checkpoint-Computer -Description 'Jmb Optimizer : avant les pilotes' -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop -WarningAction SilentlyContinue; $ok = $true; break }
+                    catch { if ($essai -eq 1) { try { Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop; "Protection du système activée sur $env:SystemDrive (nécessaire pour le retour arrière)." } catch {} } }
+                }
+                if ($ok) { 'Point de restauration prêt (retour arrière possible).' }
+                else { $choisies = @($choisies | Where-Object Type -ne 2); 'Pilotes NON installés : point de restauration impossible.'; $alertes += 'Pilotes non installés : point de restauration impossible' }
+            }
             $col = New-Object -ComObject Microsoft.Update.UpdateColl
-            foreach ($u in $maj) { if ($u.DriverClass -ne 'Display') { if (-not $u.EulaAccepted) { $u.AcceptEula() }; $null = $col.Add($u) } else { "  (ignoré, carte graphique : passe par AMD Adrenalin) $($u.Title)" } }
+            foreach ($u in $choisies) { if (-not $u.EulaAccepted) { $u.AcceptEula() }; $null = $col.Add($u) }
             if ($col.Count) {
-                try { Checkpoint-Computer -Description 'Avant mise à jour des pilotes' -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop; 'Point de restauration créé (retour arrière possible).' }
-                catch { "Point de restauration impossible ($($_.Exception.Message)) : installation quand même." }
-                'Téléchargement et installation des pilotes, patience...'
+                'Téléchargement et installation, patience...'
                 $dl = $wus.CreateUpdateDownloader(); $dl.Updates = $col; $null = $dl.Download()
                 $ins = $wus.CreateUpdateInstaller(); $ins.Updates = $col; $r = $ins.Install()
                 for ($k = 0; $k -lt $col.Count; $k++) { "  {0} : {1}" -f $col.Item($k).Title, $(if ($r.GetUpdateResult($k).ResultCode -eq 2) { 'installé' } else { 'ÉCHEC' }) }
-                if ($r.RebootRequired) { $alertes += 'Pilotes installés : redémarre le PC'; 'Redémarre le PC pour terminer.' }
+                if ($r.RebootRequired) { $alertes += 'Mises à jour installées : redémarre le PC'; 'Redémarre le PC pour terminer.' }
             }
         }
-    } else { 'Pilotes (Windows Update) : tout est à jour.' }
-} catch { "Pilotes : erreur Windows Update ($($_.Exception.Message))" }
+    } else { 'Windows Update : tout est à jour.' }
+} catch { "Windows Update : erreur ($($_.Exception.Message))" }
 # Windows Update a souvent du retard sur le pilote AMD : on affiche sa date pour comparer avec AMD Adrenalin.
 Get-CimInstance Win32_VideoController | Where-Object Name -match 'AMD|Radeon' | ForEach-Object {
     $vieux = if ($_.DriverDate -lt (Get-Date).AddMonths(-6)) { '  -> plus de 6 mois, vérifie dans AMD Adrenalin'; $alertes += 'Pilote AMD de plus de 6 mois : vérifie dans AMD Adrenalin' }
     "Carte graphique : {0}, pilote {1} du {2:dd/MM/yyyy}{3}" -f $_.Name, $_.DriverVersion, $_.DriverDate, $vieux
 }
+Fait pilotes
 }
 
-# Logiciels : winget (intégré à Windows) met à jour Chrome, Discord, 7-Zip... Seulement si coché ; en simulation, liste seulement.
+# Logiciels : winget (intégré à Windows) met à jour Chrome, Discord, 7-Zip... Liste avec la taille ; installe seulement ce qui a été coché (-Selection).
 if (($Choix -split ',') -contains 'logiciels') {
+    $selLogi = @($sel | Where-Object { $_ -notin $selWu })
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { "`nwinget absent : installe « Programme d'installation d'application » depuis le Microsoft Store." }
-    elseif ($Simulation) { "`nLogiciels qui ont une mise à jour :"; winget upgrade --accept-source-agreements --disable-interactivity }
-    else { "`nMise à jour des logiciels (winget), patience..."; winget upgrade --all --silent --accept-source-agreements --accept-package-agreements --disable-interactivity }
+    elseif ($installer) {
+        foreach ($id in $selLogi) {
+            "`nMise à jour de $id..."
+            winget upgrade --id $id --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Null
+            "  $id : $(if ($LASTEXITCODE) { "ÉCHEC (code $LASTEXITCODE, ferme le logiciel et réessaie)" } else { 'mis à jour' })"
+        }
+    } else {
+        "`nRecherche des logiciels à mettre à jour (winget), patience..."
+        $logi = @(Get-Logiciels)
+        if ($logi) {
+            $tailles = Get-Taille $logi.Id
+            "$($logi.Count) logiciel(s) à mettre à jour :"
+            foreach ($p in $logi) {
+                "  - {0} {1} -> {2} ({3})" -f $p.Nom, $p.Version, $p.Dispo, (Taille $tailles[$p.Id])
+                if ($Fenetre) { "##maj|logiciel|$($p.Id)|$($p.Nom) $($p.Version) → $($p.Dispo)|$($tailles[$p.Id])" }
+            }
+        } else { 'Logiciels : tout est à jour.' }
+    }
+    Fait logiciels
 }
 
 # DNS (remplace DNS Jumper) : mesure les serveurs et propose le plus rapide. Seulement quand tu lances l'appli toi-même.
 if (-not $Auto -and (Veut dns)) {
-    $carte = (Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
+    $route = Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1
+    $carte = $route.InterfaceIndex
+    $box = if ($route.NextHop -ne '0.0.0.0') { $route.NextHop }  # adresse de la box de chacun (Livebox, Freebox...)
     $actuel = @((Get-DnsClientServerAddress -InterfaceIndex $carte -AddressFamily IPv4).ServerAddresses)
     $dns = [ordered]@{
         "Actuel ($($actuel -join ', '))" = $actuel
@@ -132,7 +245,7 @@ if (-not $Auto -and (Veut dns)) {
         'DNS.WATCH'                     = '84.200.69.80', '84.200.70.40'
         'Alternate DNS (bloque pubs)'   = '76.76.19.19', '76.223.122.150'
         'FDN (association française)'   = '80.67.169.12', '80.67.169.40'
-        'Box (FAI)'                 = '192.168.1.254'
+        'Box (FAI)'                 = $box
     }
     $sites = 'google.com', 'youtube.com', 'microsoft.com', 'amazon.fr', 'wikipedia.org', 'discord.com', 'steampowered.com'
     "`nTest des DNS (temps médian sur $($sites.Count) sites)..."
@@ -166,6 +279,7 @@ if (-not $Auto -and (Veut dns)) {
         if ($c -eq 'O' -and $best.Nom -notlike 'Actuel*') { Set-DnsClientServerAddress -InterfaceIndex $carte -ServerAddresses $best.Ip; Clear-DnsClientCache; "DNS changé : $($best.Nom)" }
         elseif ($c -eq 'A') { Set-DnsClientServerAddress -InterfaceIndex $carte -ResetServerAddresses; Clear-DnsClientCache; 'DNS remis en automatique (box).' }
     }
+    Fait dns
 }
 
 "`n=== Libéré : {0:N2} Go (hors corbeille / Windows Update DISM) ===" -f ($total / 1GB)

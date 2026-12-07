@@ -4,12 +4,15 @@ Nettoie et optimise ton PC Windows en un clic, sans rien installer.
 
 - **Analyser** : montre ce qui peut être nettoyé, sans rien changer.
 - **Nettoyer et optimiser** : fichiers temporaires, caches des navigateurs et de Discord, rapports de plantage, corbeille, TRIM des SSD…
-- **Pilotes** : vérifie les pilotes manquants via Windows Update. La carte graphique n'est jamais touchée (passe par AMD Adrenalin ou NVIDIA App).
+- **Tout mettre à jour** : liste les mises à jour Windows, pilotes et logiciels avec leur poids ; tu coches ce que tu installes. Point de restauration avant les pilotes. La carte graphique est décochée par défaut (passe par AMD Adrenalin ou NVIDIA App).
+- **Désinstaller proprement** : lance le désinstalleur du programme, puis montre ses restes (dossiers, registre, raccourcis, tâches, services) avant de les supprimer. Les fichiers vont à la corbeille, le registre est sauvegardé dans `Sauvegardes`.
+- **Gros fichiers** : trouve les fichiers de plus de 500 Mo de ton dossier et te laisse choisir quoi mettre à la corbeille.
+- **Santé** : état des disques, place libre, redémarrage en attente.
 - **DNS** : teste 20 serveurs DNS et peut passer sur le plus rapide.
 - **Mode Boost** : passe l'alimentation en haute performance.
-- **Antivirus** : analyse rapide avec Windows Defender.
+- **Antivirus** : analyse rapide avec Windows Defender (prévient si un autre antivirus est actif).
 
-L'appli ne touche pas au registre et ne vide pas les caches de shaders, pour que les jeux ne saccadent pas.
+Pas de « nettoyeur de registre », et les caches de shaders ne sont pas vidés, pour que les jeux ne saccadent pas.
 
 ## Installer
 
