@@ -245,7 +245,7 @@ $anim.Add_Tick({
 })
 
 # Poids de chaque étape pour le pourcentage (≈ secondes) ; les étapes hors simulation ne comptent pas à l'analyse.
-$poids = @{ temp = 3; navig = 3; crash = 2; minia = 1; logs = 1; amd = 1; cookies = 1; wu = 4; corbeille = 2; dism = 30; optim = 10; sfc = 300; antivirus = 25; sante = 2; pilotes = 25; logiciels = 25; dns = 30 }
+$poids = @{ temp = 3; navig = 3; crash = 2; minia = 1; logs = 1; amd = 1; cookies = 1; wu = 4; corbeille = 2; dism = 300; optim = 10; sfc = 300; antivirus = 120; sante = 2; pilotes = 25; logiciels = 25; dns = 30 }
 $horsSimu = 'wu', 'corbeille', 'dism', 'optim', 'sfc', 'antivirus'
 function Taille($o) { if (-not $o) { 'taille inconnue' } elseif ($o -ge 1GB) { '{0:N1} Go' -f ($o / 1GB) } else { '{0:N0} Mo' -f [math]::Max(1, $o / 1MB) } }
 $script:majListe = New-Object Collections.ArrayList; $script:majPret = $false; $script:job = $null; $script:prog = $null
@@ -262,7 +262,7 @@ function Start-Tache([string]$ids, [bool]$sim, [string]$sel = '') {
     $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\Nettoyage.ps1`" -Fenetre -Choix $ids" + $(if ($sim) { ' -Simulation' }) + $(if ($sel) { " -Selection `"$sel`"" })
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
     $script:sim = $sim; $script:r = @{ Go = 0.0; Drv = 0; Vir = 0; Logi = 0; DnsLent = $false; Reboot = $false; Disque = $false }; $script:dnsSuivant = $false
-    $script:proc = [Diagnostics.Process]::Start($psi)
+    $script:proc = [Diagnostics.Process]::Start($psi); $script:finiA = $null
     $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
     $el.Log.Clear(); $el.Spinner.Visibility = 'Visible'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $false
     foreach ($x in $cases) { $x.IsEnabled = $false }
@@ -299,28 +299,10 @@ function Read-Ligne([string]$l) {
 $timer.Add_Tick({
     # On ne redescend en bas que si tu y étais déjà : remonter pour lire les lignes d'avant reste possible pendant l'analyse.
     $enBas = $el.Log.VerticalOffset + $el.Log.ViewportHeight -ge $el.Log.ExtentHeight - 4; $nouveau = $false
-    while ($script:lecture.IsCompleted) {
+    while ($script:lecture -and $script:lecture.IsCompleted) {
+        # Fin de la sortie ($null) ou lecture en échec (IsFaulted) : on arrête de lire, sinon la boucle tournerait sans fin.
+        if ($script:lecture.Status -ne 'RanToCompletion' -or $null -eq $script:lecture.Result) { $script:lecture = $null; break }
         $ligne = $script:lecture.Result
-        if ($null -eq $ligne) {  # fin de la sortie : le script est terminé
-            $timer.Stop(); $script:proc.WaitForExit(); $script:proc = $null
-            $el.Spinner.Visibility = 'Collapsed'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $true
-            if ($script:collecte) {
-                $script:majPret = $true
-                $el.ToutMaj.Content = if ($script:majListe.Count) { "TOUT METTRE À JOUR : $($script:r.Drv) WINDOWS/PILOTE(S), $($script:r.Logi) LOGICIEL(S)" } else { 'TOUT EST À JOUR' }
-            }
-            if ($script:installe) { $script:majPret = $false; $el.ToutMaj.Content = 'TOUT METTRE À JOUR' }
-            foreach ($x in $cases) { $x.IsEnabled = $true }
-            # Note de santé : fichiers inutiles (seulement à l'analyse), mises à jour en retard, DNS pas optimal, menaces, disque malade, redémarrage en attente.
-            $go = if ($script:sim) { $script:r.Go } else { 0 }
-            $script:note = [int][math]::Max(0, 100 - [math]::Min(35, $go * 10) - [math]::Min(25, ($script:r.Drv + $script:r.Logi) * 2) - $(if ($script:r.DnsLent) { 10 } else { 0 }) - 30 * $script:r.Vir - $(if ($script:r.Disque) { 40 } else { 0 }) - $(if ($script:r.Reboot) { 5 } else { 0 }))
-            $el.ScoreLabel.Text = if ($script:note -ge 90) { 'Excellent' } elseif ($script:note -ge 75) { 'Bon état' } elseif ($script:note -ge 50) { 'À optimiser' } else { 'À nettoyer vite' }
-            $el.Ring.Stroke = & $couleur $(if ($script:note -ge 75) { '#4ADE80' } elseif ($script:note -ge 50) { '#FBBF24' } else { '#F87171' })
-            $el.Status.Text = if ($script:sim) { 'Analyse terminée. Clique sur « Nettoyer et optimiser ».' } else { 'Terminé !' }
-            $script:affiche = 0; $anim.Start()
-            if ($enBas) { $el.Log.ScrollToEnd() }
-            if ($script:apres -eq 'choix') { $script:apres = $null; Show-ChoixMaj }  # « Tout mettre à jour » sans analyse avant : la liste est prête
-            return
-        }
         if ($ligne -like '@@*') {  # étape finie : on avance le pourcentage, sans l'afficher dans l'activité
             $script:poidsFait += [int]$poids[$ligne.Substring(2)]
             $pct = [math]::Min(99, [int](100 * $script:poidsFait / $script:poidsTotal))  # 100 % seulement quand le script est vraiment fini
@@ -332,6 +314,31 @@ $timer.Add_Tick({
         $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
     }
     if ($nouveau -and $enBas) { $el.Log.ScrollToEnd() }
+
+    # Terminé : script sorti et sortie fermée, ou script sorti depuis 2 s (un installeur lancé par winget, qui relance l'appli,
+    # peut garder la sortie ouverte). Pas de WaitForExit ici : il gèlerait la fenêtre.
+    if (-not $script:proc.HasExited) { return }
+    if ($script:lecture) {
+        if (-not $script:finiA) { $script:finiA = Get-Date }
+        if (((Get-Date) - $script:finiA).TotalSeconds -lt 2) { return }  # laisse le temps de lire les dernières lignes
+    }
+    $timer.Stop(); $script:proc = $null; $script:lecture = $null; $script:finiA = $null
+    $el.Spinner.Visibility = 'Collapsed'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $true
+    if ($script:collecte) {
+        $script:majPret = $true
+        $el.ToutMaj.Content = if ($script:majListe.Count) { "TOUT METTRE À JOUR : $($script:r.Drv) WINDOWS/PILOTE(S), $($script:r.Logi) LOGICIEL(S)" } else { 'TOUT EST À JOUR' }
+    }
+    if ($script:installe) { $script:majPret = $false; $el.ToutMaj.Content = 'TOUT METTRE À JOUR' }
+    foreach ($x in $cases) { $x.IsEnabled = $true }
+    # Note de santé : fichiers inutiles (seulement à l'analyse), mises à jour en retard, DNS pas optimal, menaces, disque malade, redémarrage en attente.
+    $go = if ($script:sim) { $script:r.Go } else { 0 }
+    $script:note = [int][math]::Max(0, 100 - [math]::Min(35, $go * 10) - [math]::Min(25, ($script:r.Drv + $script:r.Logi) * 2) - $(if ($script:r.DnsLent) { 10 } else { 0 }) - 30 * $script:r.Vir - $(if ($script:r.Disque) { 40 } else { 0 }) - $(if ($script:r.Reboot) { 5 } else { 0 }))
+    $el.ScoreLabel.Text = if ($script:note -ge 90) { 'Excellent' } elseif ($script:note -ge 75) { 'Bon état' } elseif ($script:note -ge 50) { 'À optimiser' } else { 'À nettoyer vite' }
+    $el.Ring.Stroke = & $couleur $(if ($script:note -ge 75) { '#4ADE80' } elseif ($script:note -ge 50) { '#FBBF24' } else { '#F87171' })
+    $el.Status.Text = if ($script:sim) { 'Analyse terminée. Clique sur « Nettoyer et optimiser ».' } else { 'Terminé !' }
+    $script:affiche = 0; $anim.Start()
+    if ($enBas) { $el.Log.ScrollToEnd() }
+    if ($script:apres -eq 'choix') { $script:apres = $null; Show-ChoixMaj }  # « Tout mettre à jour » sans analyse avant : la liste est prête
 })
 
 # --- Fenêtre de choix (mises à jour, gros fichiers, désinstallation, restes) : liste à cocher, renvoie les éléments cochés.
