@@ -471,7 +471,8 @@ function Find-Restes {
     $desTimer.Stop()
     $p = $script:prog
     $encore = Test-Path -LiteralPath $p.PSPath
-    $nom = ($p.DisplayName -replace '\s*\(.*?\)', '' -replace '\s+v?\d+(\.\d+)+.*$', '').Trim()
+    $sansVersion = { param($n) ("$n" -replace '\s*\(.*?\)', '' -replace '\s+v?\d+(\.\d+)+.*$', '').Trim() }
+    $nom = & $sansVersion $p.DisplayName
     $pub = "$($p.Publisher)".Trim(); $pub1 = ($pub -split '[\s,]')[0]
     $generiques = 'Microsoft', 'Windows', 'Classes', 'Policies', 'Clients', 'WOW6432Node', 'Common Files', 'Intel', 'AMD', 'NVIDIA', 'Google', 'Program Files', 'Packages', 'Temp'
     # Nom complet pour chercher par nom ; nom sans l'éditeur (« Mozilla Firefox » -> « Firefox ») seulement sous le dossier de l'éditeur,
@@ -480,6 +481,10 @@ function Find-Restes {
     $court = $nom -replace "^$([regex]::Escape($pub1))\s+", ''
     $pubs = @($pub, $pub1) | Where-Object { $_.Length -ge 2 -and $_ -notin $generiques } | Sort-Object -Unique
     $sousEditeur = @($noms) + $court | Where-Object { $_.Length -ge 2 } | Sort-Object -Unique
+    $progs = @(Get-Programmes | Where-Object { $_.PSPath -ne $p.PSPath })
+    # Autre version encore installée (Python 3.11 et 3.12...) : le nom attraperait ses dossiers et raccourcis. On ne garde alors que
+    # le dossier d'installation et ce qui pointe dedans.
+    if ($progs | Where-Object { (& $sansVersion $_.DisplayName) -eq $nom }) { $noms = @(); $sousEditeur = @() }
 
     # Dossiers : emplacement d'installation, dossier du désinstalleur, et <racine>\<nom> ou <racine>\<éditeur>\<nom>.
     $racines = $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, $env:APPDATA, $env:LOCALAPPDATA, "$env:USERPROFILE\AppData\LocalLow", "$env:LOCALAPPDATA\Programs"
@@ -489,7 +494,7 @@ function Find-Restes {
     foreach ($r in $racines) { foreach ($n in $noms) { $dossiers += "$r\$n" }; foreach ($e in $pubs) { foreach ($n in $sousEditeur) { $dossiers += "$r\$e\$n" } } }
     # Jamais : une racine, Windows, ton dossier, l'appli elle-même, ni un dossier qui contient un autre programme installé.
     $interdits = @($racines + $env:windir, $env:USERPROFILE, $env:SystemDrive, "$env:ProgramFiles\Common Files", "${env:ProgramFiles(x86)}\Common Files") | ForEach-Object { "$_".TrimEnd('\') }
-    $autres = @(Get-Programmes | Where-Object { $_.PSPath -ne $p.PSPath -and $_.InstallLocation } | ForEach-Object { "$($_.InstallLocation)".TrimEnd('\') + '\' })
+    $autres = @($progs | Where-Object { $_.InstallLocation } | ForEach-Object { "$($_.InstallLocation)".TrimEnd('\') + '\' })
     $dossiers = @($dossiers | Where-Object { $_ } | ForEach-Object { "$_".Trim('"').TrimEnd('\') } | Sort-Object -Unique | Where-Object {
         $d = $_
         (Test-Path -LiteralPath $d -PathType Container) -and $d -notin $interdits -and ($d -split '\\').Count -ge 3 -and

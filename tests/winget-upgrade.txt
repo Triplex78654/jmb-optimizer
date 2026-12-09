@@ -1,0 +1,31 @@
+Name                                                        Id                                    Version    Available   Source
+-------------------------------------------------------------------------------------------------------------------------------
+Adobe Express Photos                                        Adobe.ExpressPhotos                   6.1.11.0   6.6.2       winget
+Antigravity 2.38.0                                          Google.Antigravity                    2.38.0     2.39.0      winget
+Antigravity IDE (User)                                      Google.AntigravityIDE                 2.9.0      2.10.0      winget
+Battle.net                                                  Blizzard.BattleNet                    Unknown    2.0.0.4232  winget
+Blender                                                     BlenderFoundation.Blender             5.3.0      5.3.1       winget
+Craft Anything                                              ArtCraft.CraftAnything                0.6.1      0.7.0       winget
+EffectCraft                                                 ArtCraft.EffectCraft                  0.25.1     0.26.0      winget
+Epic Games Launcher                                         EpicGames.EpicGamesLauncher           0.131.0    1.3.210.0   winget
+FACEIT                                                      FACEITLTD.FACEITClient                2.10.0     2.11.5      winget
+FilmCraft                                                   ArtCraft.FilmCraft                    0.21.0     0.21.1      winget
+FiveM                                                       Cfx.re.FiveM                          Unknown    2.0.0.25776 winget
+Google Cloud SDK                                            Google.CloudSDK                       Unknown    595.0.0     winget
+GridCraft                                                   ArtCraft.GridCraft                    0.19.1     0.20.0      winget
+MaterialCraft                                               ArtCraft.MaterialCraft                0.4.1      0.5.0       winget
+Microsoft .NET Runtime - 10.0.15 (x64)                      Microsoft.DotNet.Runtime.10           10.0.15    10.0.16     winget
+Microsoft GameInput                                         Microsoft.GameInput                   4.1.315.0  4.1.324     winget
+Microsoft Visual C++ 2010  x64 Redistributable - 10.0.40219 Microsoft.VCRedist.2010.x64           Unknown    10.0.40219  winget
+OpenAL                                                      CreativeTechnology.OpenAL             Unknown    1.1         winget
+PdfCraft                                                    ArtCraft.PdfCraft                     0.22.0     0.23.2      winget
+PhotoCraft                                                  ArtCraft.PhotoCraft                   0.23.1     0.24.4      winget
+Python Install Manager                                      Python.PythonInstallManager           26.4.240.0 26.5.240.0  winget
+Roblox Player for Estam                                     Roblox.Roblox                         Unknown    0.747       winget
+SoundCraft                                                  ArtCraft.SoundCraft                   0.20.1     0.21.0      winget
+Telegram Desktop                                            Telegram.TelegramDesktop              7.5.1      7.5.2       winget
+TextureCraft                                                ArtCraft.TextureCraft                 0.7.0      0.7.2       winget
+VectorCraft                                                 ArtCraft.VectorCraft                  0.24.1     0.25.3      winget
+Visual Studio Community 2022                                Microsoft.VisualStudio.2022.Community 17.14.45   17.14.46    winget
+WordCraft                                                   ArtCraft.WordCraft                    0.20.1     0.20.2      winget
+28 upgrades available.

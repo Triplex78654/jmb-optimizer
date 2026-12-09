@@ -112,7 +112,8 @@ if (-not $Simulation) {
         try { Delete-DeliveryOptimizationCache -Force -ErrorAction Stop; 'Cache d''optimisation de distribution  vidé' } catch {}
         Fait wu
     }
-    if (Veut corbeille) { Debut corbeille; Clear-RecycleBin -Force -ErrorAction SilentlyContinue; 'Corbeille                          vidée'; Fait corbeille }
+    # Seulement si cochée dans l'appli : la corbeille garde les gros fichiers et restes supprimés par l'appli (jamais le dimanche).
+    if ($Choix -and (Veut corbeille)) { Debut corbeille; Clear-RecycleBin -Force -ErrorAction SilentlyContinue; 'Corbeille                          vidée'; Fait corbeille }
     if (Veut dism) { Debut dism; 'Composants Windows obsolètes (DISM), patience...'; Dism.exe /Online /Cleanup-Image /StartComponentCleanup /Quiet /NoRestart | Out-Null; Fait dism }
     # TRIM seulement sur les SSD (quelques secondes). Disques durs ignorés : une défragmentation peut durer des heures, Windows la fait déjà seul.
     if (Veut optim) {
@@ -221,7 +222,7 @@ try {
                 $t = $dl.BeginDownload($rappel, $rappel, $null); Wait-Wu $t $limite 'téléchargement' 60; $null = $dl.EndDownload($t); $t.CleanUp()
                 $ins = $wus.CreateUpdateInstaller(); $ins.Updates = $col
                 $t = $ins.BeginInstall($rappel, $rappel, $null); Wait-Wu $t $limite 'installation' 60; $r = $ins.EndInstall($t); $t.CleanUp()
-                for ($k = 0; $k -lt $col.Count; $k++) { "  {0} : {1}" -f $col.Item($k).Title, $(if ($r.GetUpdateResult($k).ResultCode -eq 2) { 'installé' } else { 'ÉCHEC' }) }
+                for ($k = 0; $k -lt $col.Count; $k++) { "  {0} : {1}" -f $col.Item($k).Title, $(if ($r.GetUpdateResult($k).ResultCode -in 2, 3) { 'installé' } else { 'ÉCHEC' }) }
                 if ($r.RebootRequired) { $alertes += 'Mises à jour installées : redémarre le PC'; 'Redémarre le PC pour terminer.' }
             }
         }
@@ -331,9 +332,10 @@ if (-not $Auto -and (Veut dns)) {
     }
     $res = @($res | Sort-Object Ms)
     foreach ($r in $res) { "  {0,-45} {1}" -f $r.Nom, $(if ($r.Ms -eq 99999) { 'ne répond pas (refusé ou injoignable)' } else { "$($r.Ms) ms" }) }
-    $best = $res[0]
+    # On ne passe jamais tout seul sur un DNS qui filtre (pubs, sites, arnaques) : des sites ou jeux pourraient mal charger.
+    $best = @($res | Where-Object { $_.Nom -notmatch 'bloque|curit|Secure' })[0]
     if (-not $Simulation -and $best.Ms -lt 99999) {
-        if ($best.Nom -like 'Actuel*') { 'Ton DNS actuel est déjà le plus rapide.'; $q = '' } else { $q = "O = passer sur $($best.Nom), " }
+        if ($best.Nom -like 'Actuel*') { 'Ton DNS actuel est déjà le plus rapide (parmi les DNS sans filtre).'; $q = '' } else { $q = "O = passer sur $($best.Nom), " }
         if ($Fenetre) { $c = if (($Choix -split ',') -contains 'dnsauto') { 'O' } else { "Pour l'appliquer, active « Passer sur le plus rapide »." } }
         else { $c = Read-Host "${q}A = remettre le DNS automatique de la box, Entrée = ne rien changer" }
         if ($c -eq 'O' -and $best.Nom -notlike 'Actuel*') { Set-DnsClientServerAddress -InterfaceIndex $carte -ServerAddresses $best.Ip; Clear-DnsClientCache; "DNS changé : $($best.Nom)" }
