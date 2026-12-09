@@ -9,7 +9,12 @@ Set-Content version.txt "$Version" -Encoding Ascii
 # Zip fait AVANT le commit : s'il échoue (fichier bloqué...), rien n'est envoyé et tu peux relancer.
 $zip = Join-Path $env:TEMP 'JmbOptimizer.zip'
 Remove-Item $zip -ErrorAction SilentlyContinue
-try { Compress-Archive -Path Interface.ps1, Nettoyage.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath $zip -Force -ErrorAction Stop }
+try {
+    # L'exe (icône + demande administrateur) est refait à chaque publication à partir de Lanceur.cs, avec le compilateur de Windows.
+    & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -nologo -target:winexe -codepage:65001 -optimize '-out:Jmb Optimizer.exe' -win32icon:icone.ico -win32manifest:Lanceur.manifest -r:System.Windows.Forms.dll Lanceur.cs
+    if ($LASTEXITCODE) { throw 'compilation de Lanceur.cs' }
+    Compress-Archive -Path Interface.ps1, Nettoyage.ps1, 'Jmb Optimizer.exe', 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath $zip -Force -ErrorAction Stop
+}
 catch { Set-Content version.txt "$avant" -Encoding Ascii; throw "Zip impossible ($($_.Exception.Message)). Ferme Jmb Optimizer et relance." }
 git add -A; git commit -m "v$Version : $Notes"; git push
 if ($LASTEXITCODE) { throw 'git push a échoué' }

@@ -7,6 +7,16 @@ if (-not $admin) {
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $dir = $PSScriptRoot
 
+# Raccourci « Jmb Optimizer » sur le bureau vers l'exe (avec l'icône) : créé au premier lancement ou juste après une mise à jour,
+# corrigé s'il pointait vers l'ancien .bat ou un autre dossier.
+$exe = "$dir\Jmb Optimizer.exe"
+if (Test-Path -LiteralPath $exe) {
+    try {
+        $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Jmb Optimizer.lnk'))
+        if ($lnk.TargetPath -ne $exe) { $lnk.TargetPath = $exe; $lnk.WorkingDirectory = $dir; $lnk.IconLocation = "$exe,0"; $lnk.Save() }
+    } catch {}  # bureau introuvable ou protégé : l'appli s'ouvre quand même
+}
+
 # Options de « NETTOYER » : "id|libellé" (id = ce que comprend Nettoyage.ps1 -Choix). I = icône Segoe MDL2.
 $groupes = @(
     @{ T = 'Nettoyage'; I = '&#xE74D;'; L = 'temp|Fichiers temporaires', 'navig|Caches des navigateurs et de Discord', 'crash|Rapports de plantage',

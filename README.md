@@ -18,7 +18,7 @@ Pas de « nettoyeur de registre », et les caches de shaders ne sont pas vidés,
 
 1. Télécharge **[JmbOptimizer.zip](https://github.com/Triplex78654/jmb-optimizer/releases/latest/download/JmbOptimizer.zip)**.
 2. Clic droit sur le zip > **Extraire tout**, dans un dossier à toi (par exemple `Documents\Jmb Optimizer`).
-3. Double-clique sur **Jmb Optimizer.bat** et accepte la fenêtre administrateur.
+3. Double-clique sur **Jmb Optimizer.exe** et accepte la fenêtre administrateur. Un raccourci **Jmb Optimizer** apparaît sur ton bureau.
    Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**.
 
 ## Mises à jour
