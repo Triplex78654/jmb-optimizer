@@ -17,6 +17,7 @@ Start-Transcript $journal -Append | Out-Null  # garde une trace de chaque passag
 $alertes = @()
 function Veut([string]$id) { -not $Choix -or ($Choix -split ',') -contains $id }
 function Fait([string]$id) { if ($Fenetre) { "@@$id" } }  # repère lu par Interface.ps1 pour le pourcentage
+function Debut([string]$id) { "[{0:HH:mm:ss}] début $id" -f (Get-Date) }  # dans le journal : montre l'étape qui bloque
 function Taille($o) { if (-not $o) { 'taille inconnue' } elseif ($o -ge 1GB) { '{0:N1} Go' -f ($o / 1GB) } else { '{0:N0} Mo' -f [math]::Max(1, $o / 1MB) } }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -34,13 +35,19 @@ function Get-Logiciels {
         if ($c[1] -match '^[\w.+-]+$' -and $c[3]) { [pscustomobject]@{ Nom = $c[0]; Id = $c[1]; Version = $c[2]; Dispo = $c[3]; Inconnu = $c[2] -notmatch '^\d' } }  # ID tronqué (…) : ignoré ; « Unknown » = version inconnue
     }
 }
-# Poids du téléchargement : adresse de l'installeur (ligne avant le SHA256 dans « winget show »), puis taille demandée au serveur. 8 à la fois.
+# Poids du téléchargement : adresse de l'installeur (ligne avant le SHA256 dans « winget show »), puis taille demandée au serveur.
+# 3 à la fois (winget supporte mal plus) ; un « winget show » bloqué plus de 60 s est arrêté : taille inconnue.
 function Get-Taille([string[]]$ids) {
-    $pool = [runspacefactory]::CreateRunspacePool(1, 8); $pool.Open()
+    $pool = [runspacefactory]::CreateRunspacePool(1, 3); $pool.Open()
     $taches = foreach ($id in $ids) {
         $ps = [powershell]::Create().AddScript({
             param($id)
-            $o = @(winget show --id $id --exact --accept-source-agreements --disable-interactivity)
+            $psi = New-Object Diagnostics.ProcessStartInfo 'winget.exe', "show --id $id --exact --accept-source-agreements --disable-interactivity"
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+            try { $p = [Diagnostics.Process]::Start($psi) } catch { return 0 }
+            $lu = $p.StandardOutput.ReadToEndAsync()
+            if (-not $p.WaitForExit(60000)) { try { $p.Kill() } catch {}; return 0 }  # délai dépassé
+            $o = @($lu.Result -split "`r?`n" | ForEach-Object { ($_ -split "`r")[-1] })
             for ($k = 1; $k -lt $o.Count; $k++) {
                 if ($o[$k] -match ':\s*[0-9a-fA-F]{64}\s*$' -and $o[$k - 1] -match '(https?://\S+)') {
                     try { return [long](Invoke-WebRequest $Matches[1] -Method Head -UseBasicParsing -TimeoutSec 10).Headers['Content-Length'] } catch { return 0 }
@@ -78,31 +85,48 @@ $cache = foreach ($u in $chromium) { "$u\*\Cache", "$u\*\Code Cache", "$u\*\GPUC
 $cache += "$L\Opera Software\*\Cache", "$R\Opera Software\*\Code Cache", "$R\Opera Software\*\GPUCache", "$L\Mozilla\Firefox\Profiles\*\cache2", "$R\discord\Cache", "$R\discord\Code Cache"
 
 "=== Nettoyage $(if ($Simulation) { '(SIMULATION, rien n''est supprimé)' }) ==="
-if (Veut temp)  { Clear-Place 'Fichiers temporaires (utilisateur)' @("$env:TEMP\*") 1
+if (Veut temp)  { Debut temp; Clear-Place 'Fichiers temporaires (utilisateur)' @("$env:TEMP\*") 1
                  Clear-Place 'Fichiers temporaires (Windows)'     @("$env:windir\Temp\*") 1; Fait temp }
-if (Veut navig) { Clear-Place 'Caches des navigateurs/Discord'     $cache; Fait navig }
-if (Veut crash) { Clear-Place 'Rapports de plantage'               @("$L\CrashDumps", "$env:ProgramData\Microsoft\Windows\WER\ReportArchive", "$env:ProgramData\Microsoft\Windows\WER\ReportQueue", "$env:windir\Minidump", "$env:windir\LiveKernelReports\*.dmp"); Fait crash }
-if (Veut minia) { Clear-Place 'Miniatures de l''explorateur'       @("$L\Microsoft\Windows\Explorer\thumbcache_*.db"); Fait minia }
-if (Veut logs)  { Clear-Place 'Journaux Windows (CBS, logs)'       @("$env:windir\Logs\CBS\*.log", "$env:windir\Logs\DISM\*.log") 7; Fait logs }
-if (Veut amd)   { Clear-Place "Restes d'installation AMD (C:\AMD)" @("C:\AMD"); Fait amd }
+if (Veut navig) { Debut navig; Clear-Place 'Caches des navigateurs/Discord'     $cache; Fait navig }
+if (Veut crash) { Debut crash; Clear-Place 'Rapports de plantage'               @("$L\CrashDumps", "$env:ProgramData\Microsoft\Windows\WER\ReportArchive", "$env:ProgramData\Microsoft\Windows\WER\ReportQueue", "$env:windir\Minidump", "$env:windir\LiveKernelReports\*.dmp"); Fait crash }
+if (Veut minia) { Debut minia; Clear-Place 'Miniatures de l''explorateur'       @("$L\Microsoft\Windows\Explorer\thumbcache_*.db"); Fait minia }
+if (Veut logs)  { Debut logs; Clear-Place 'Journaux Windows (CBS, logs)'       @("$env:windir\Logs\CBS\*.log", "$env:windir\Logs\DISM\*.log") 7; Fait logs }
+if (Veut amd)   { Debut amd; Clear-Place "Restes d'installation AMD (C:\AMD)" @("C:\AMD"); Fait amd }
 if ($Cookies -or ($Choix -split ',') -contains 'cookies') {
+    Debut cookies
     $ck = foreach ($u in $chromium) { "$u\*\Network\Cookies" }; $ck += "$R\Opera Software\*\Network\Cookies", "$L\Mozilla\Firefox\Profiles\*\cookies.sqlite"
     Clear-Place 'Cookies (déconnexion des sites)' $ck; Fait cookies
 }
 
 if (-not $Simulation) {
     if (Veut wu) {
-        Stop-Service wuauserv, bits -Force -ErrorAction SilentlyContinue
-        Clear-Place 'Téléchargements Windows Update' @("$env:windir\SoftwareDistribution\Download\*")
-        Start-Service wuauserv, bits -ErrorAction SilentlyContinue
+        Debut wu
+        # sc.exe rend la main tout de suite (Stop-Service peut attendre sans fin) ; 30 s max pour que les services s'arrêtent.
+        foreach ($s in 'wuauserv', 'bits') { $null = sc.exe stop $s }
+        $limite = (Get-Date).AddSeconds(30)
+        while ((Get-Service wuauserv, bits -ErrorAction SilentlyContinue | Where-Object Status -ne 'Stopped') -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 500 }
+        if (Get-Service wuauserv, bits -ErrorAction SilentlyContinue | Where-Object Status -ne 'Stopped') {
+            'Téléchargements Windows Update : ignoré (Windows Update ne s''arrête pas en 30 s, il travaille sans doute ; réessaie plus tard).'
+        } else { Clear-Place 'Téléchargements Windows Update' @("$env:windir\SoftwareDistribution\Download\*") }
+        foreach ($s in 'wuauserv', 'bits') { $null = sc.exe start $s }
         try { Delete-DeliveryOptimizationCache -Force -ErrorAction Stop; 'Cache d''optimisation de distribution  vidé' } catch {}
         Fait wu
     }
-    if (Veut corbeille) { Clear-RecycleBin -Force -ErrorAction SilentlyContinue; 'Corbeille                          vidée'; Fait corbeille }
-    if (Veut dism) { 'Composants Windows obsolètes (DISM), patience...'; Dism.exe /Online /Cleanup-Image /StartComponentCleanup /Quiet /NoRestart | Out-Null; Fait dism }
-    # Sans option, Windows choisit selon le disque : TRIM pour un SSD, défragmentation pour un disque dur (défragmenter un SSD l'userait).
-    if (Veut optim) { 'Optimisation des disques (SSD : TRIM, disque dur : défragmentation)...'; Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 'Fixed' } | ForEach-Object { Optimize-Volume -DriveLetter $_.DriveLetter -ErrorAction SilentlyContinue }; Fait optim }
+    if (Veut corbeille) { Debut corbeille; Clear-RecycleBin -Force -ErrorAction SilentlyContinue; 'Corbeille                          vidée'; Fait corbeille }
+    if (Veut dism) { Debut dism; 'Composants Windows obsolètes (DISM), patience...'; Dism.exe /Online /Cleanup-Image /StartComponentCleanup /Quiet /NoRestart | Out-Null; Fait dism }
+    # TRIM seulement sur les SSD (quelques secondes). Disques durs ignorés : une défragmentation peut durer des heures, Windows la fait déjà seul.
+    if (Veut optim) {
+        Debut optim; 'Optimisation des SSD (TRIM)...'
+        foreach ($v in Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 'Fixed' }) {
+            $num = (Get-Partition -DriveLetter $v.DriveLetter -ErrorAction SilentlyContinue | Select-Object -First 1).DiskNumber
+            $type = (Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object DeviceId -eq "$num").MediaType
+            if ($null -ne $num -and $type -eq 'SSD') { Optimize-Volume -DriveLetter $v.DriveLetter -ReTrim -ErrorAction SilentlyContinue; "  $($v.DriveLetter): TRIM fait" }
+            else { "  $($v.DriveLetter): ignoré (pas un SSD)" }
+        }
+        Fait optim
+    }
     if (Veut antivirus) {
+        Debut antivirus
         # Avec un autre antivirus (Avast, Norton...), Defender est coupé : ne pas annoncer « aucune menace » sans avoir analysé.
         $st = Get-MpComputerStatus -ErrorAction SilentlyContinue
         if (-not $st.AntivirusEnabled -or $st.AMRunningMode -notin @($null, 'Normal')) {
@@ -119,14 +143,14 @@ if (-not $Simulation) {
         Fait antivirus
     }
     if (($Choix -split ',') -contains 'sfc') {  # jamais le dimanche : trop long
-        'Réparation des fichiers Windows (sfc), 5 à 15 minutes...'; sfc.exe /scannow | Out-Null
+        Debut sfc; 'Réparation des fichiers Windows (sfc), 5 à 15 minutes...'; sfc.exe /scannow | Out-Null
         "Réparation terminée (détails : $env:windir\Logs\CBS\CBS.log)."; Fait sfc
     }
 }
 
 # Santé : disques, place libre, redémarrage en attente. Ne change rien.
 if (Veut sante) {
-    "`nSanté du PC :"
+    Debut sante; "`nSanté du PC :"
     foreach ($d in Get-PhysicalDisk | Where-Object BusType -ne 'USB') {
         $usure = ($d | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue).Wear
         $ok = $d.HealthStatus -eq 'Healthy'
@@ -148,11 +172,24 @@ if (Veut sante) {
 $installer = ($Choix -split ',') -contains 'majpilotes' -and $Selection -and -not $Simulation
 $sel = @($Selection -split ',' | Where-Object { $_ })
 $selWu = @($sel | Where-Object { $_ -match '^[0-9a-f]{8}-[0-9a-f]{4}-' })  # ID Windows Update ; le reste = ID winget
+# Attend une tâche Windows Update lancée en arrière-plan (Begin...) ; l'annule et s'arrête avec un message si elle dépasse le délai.
+function Wait-Wu($tache, [datetime]$limite, [string]$quoi, [int]$minutes) {
+    while (-not $tache.IsCompleted) {
+        if ((Get-Date) -gt $limite) { try { $tache.RequestAbort() } catch {}; throw "Windows Update : délai dépassé ($quoi, plus de $minutes min), arrêté. Réessaie plus tard ou passe par Paramètres > Windows Update." }
+        Start-Sleep -Milliseconds 500
+    }
+}
+# PowerShell refuse $null comme rappel des Begin... : un objet vide suffit (on surveille IsCompleted nous-mêmes).
+$rappel = New-Object Object
 if ((Veut pilotes) -or ($installer -and $selWu)) {
+Debut pilotes
 "`nRecherche des mises à jour Windows et pilotes (Windows Update), patience..."
 try {
     $wus = New-Object -ComObject Microsoft.Update.Session
-    $maj = $wus.CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0").Updates
+    $cherche = $wus.CreateUpdateSearcher()
+    $t = $cherche.BeginSearch("IsInstalled=0 and IsHidden=0", $rappel, $null)
+    Wait-Wu $t (Get-Date).AddMinutes(5) 'recherche' 5
+    $maj = $cherche.EndSearch($t).Updates; $t.CleanUp()
     if ($maj.Count) {
         "$($maj.Count) mise(s) à jour Windows et pilotes disponible(s) :"
         foreach ($u in $maj) {
@@ -179,31 +216,41 @@ try {
             foreach ($u in $choisies) { if (-not $u.EulaAccepted) { $u.AcceptEula() }; $null = $col.Add($u) }
             if ($col.Count) {
                 'Téléchargement et installation, patience...'
-                $dl = $wus.CreateUpdateDownloader(); $dl.Updates = $col; $null = $dl.Download()
-                $ins = $wus.CreateUpdateInstaller(); $ins.Updates = $col; $r = $ins.Install()
+                $limite = (Get-Date).AddMinutes(60)  # téléchargement + installation
+                $dl = $wus.CreateUpdateDownloader(); $dl.Updates = $col
+                $t = $dl.BeginDownload($rappel, $rappel, $null); Wait-Wu $t $limite 'téléchargement' 60; $null = $dl.EndDownload($t); $t.CleanUp()
+                $ins = $wus.CreateUpdateInstaller(); $ins.Updates = $col
+                $t = $ins.BeginInstall($rappel, $rappel, $null); Wait-Wu $t $limite 'installation' 60; $r = $ins.EndInstall($t); $t.CleanUp()
                 for ($k = 0; $k -lt $col.Count; $k++) { "  {0} : {1}" -f $col.Item($k).Title, $(if ($r.GetUpdateResult($k).ResultCode -eq 2) { 'installé' } else { 'ÉCHEC' }) }
                 if ($r.RebootRequired) { $alertes += 'Mises à jour installées : redémarre le PC'; 'Redémarre le PC pour terminer.' }
             }
         }
     } else { 'Windows Update : tout est à jour.' }
-} catch { "Windows Update : erreur ($($_.Exception.Message))" }
+} catch {
+    if ($_.Exception.Message -like 'Windows Update : délai*') { $_.Exception.Message; $alertes += 'Windows Update trop long : réessaie plus tard' }
+    else { "Windows Update : erreur ($($_.Exception.Message))" }
+}
 # Windows Update a souvent du retard sur le pilote AMD : on affiche sa date pour comparer avec AMD Adrenalin.
 Get-CimInstance Win32_VideoController | Where-Object Name -match 'AMD|Radeon' | ForEach-Object {
     $vieux = if ($_.DriverDate -lt (Get-Date).AddMonths(-6)) { '  -> plus de 6 mois, vérifie dans AMD Adrenalin'; $alertes += 'Pilote AMD de plus de 6 mois : vérifie dans AMD Adrenalin' }
     "Carte graphique : {0}, pilote {1} du {2:dd/MM/yyyy}{3}" -f $_.Name, $_.DriverVersion, $_.DriverDate, $vieux
 }
 Fait pilotes
-}
+} elseif (($Choix -split ',') -contains 'majpilotes') { Fait pilotes }  # installation sans MAJ Windows cochée : l'étape compte quand même dans le pourcentage
 
 # Logiciels : winget (intégré à Windows) met à jour Chrome, Discord, 7-Zip... Liste avec la taille ; installe seulement ce qui a été coché (-Selection).
 if (($Choix -split ',') -contains 'logiciels') {
+    Debut logiciels
     $selLogi = @($sel | Where-Object { $_ -notin $selWu })
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { "`nwinget absent : installe « Programme d'installation d'application » depuis le Microsoft Store." }
     elseif ($installer) {
         foreach ($id in $selLogi) {
             "`nMise à jour de $id..."
-            winget upgrade --id $id --exact --silent --include-unknown --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Null
-            "  $id : $(if ($LASTEXITCODE) { "ÉCHEC (code $LASTEXITCODE, ferme le logiciel et réessaie)" } else { 'mis à jour' })"
+            # Fenêtre cachée à part (sa sortie ne gêne pas) ; 10 min max, sinon winget et son installeur sont arrêtés.
+            $p = Start-Process winget.exe -ArgumentList "upgrade --id $id --exact --silent --include-unknown --accept-source-agreements --accept-package-agreements --disable-interactivity" -WindowStyle Hidden -PassThru
+            $null = $p.Handle  # sinon ExitCode reste vide avec Start-Process
+            if (-not $p.WaitForExit(600000)) { $null = taskkill.exe /PID $p.Id /T /F 2>&1; "  $id : ÉCHEC (délai dépassé)"; continue }
+            "  $id : $(if ($p.ExitCode) { "ÉCHEC (code $($p.ExitCode), ferme le logiciel et réessaie)" } else { 'mis à jour' })"
         }
     } else {
         "`nRecherche des logiciels à mettre à jour (winget), patience..."
@@ -223,6 +270,7 @@ if (($Choix -split ',') -contains 'logiciels') {
 
 # DNS (remplace DNS Jumper) : mesure les serveurs et propose le plus rapide. Seulement quand tu lances l'appli toi-même.
 if (-not $Auto -and (Veut dns)) {
+    Debut dns
     $route = Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1
     $carte = $route.InterfaceIndex
     $box = if ($route.NextHop -ne '0.0.0.0') { $route.NextHop }  # adresse de la box de chacun (Livebox, Freebox...)
@@ -251,10 +299,20 @@ if (-not $Auto -and (Veut dns)) {
     }
     $sites = 'google.com', 'youtube.com', 'microsoft.com', 'amazon.fr', 'wikipedia.org', 'discord.com', 'steampowered.com'
     "`nTest des DNS (temps médian sur $($sites.Count) sites)..."
-    # Un DNS mort fait attendre 7 s : on les essaie tous en même temps pour écarter les morts, puis on chronomètre les vivants un par un (mesure non faussée).
-    $vivants = @($dns.Keys | Where-Object { $dns[$_] } | ForEach-Object {
-        Start-Job -ArgumentList $_, @($dns[$_])[0] { param($n, $ip) try { $null = Resolve-DnsName google.com -Server $ip -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop; $n } catch {} }
-    } | Receive-Job -Wait -AutoRemoveJob)
+    # Un DNS mort fait attendre 7 s : on les essaie 8 à la fois pour écarter les morts (15 s max en tout), puis on chronomètre les vivants un par un (mesure non faussée).
+    $pool = [runspacefactory]::CreateRunspacePool(1, 8); $pool.Open()
+    $essais = foreach ($n in @($dns.Keys | Where-Object { $dns[$_] })) {
+        $ps = [powershell]::Create().AddScript({ param($n, $ip) try { $null = Resolve-DnsName google.com -Server $ip -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop; $n } catch {} }).AddArgument($n).AddArgument(@($dns[$n])[0])
+        $ps.RunspacePool = $pool
+        @{ Ps = $ps; H = $ps.BeginInvoke() }
+    }
+    $limite = (Get-Date).AddSeconds(15)
+    while (@($essais | Where-Object { -not $_.H.IsCompleted }).Count -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 100 }
+    $vivants = @(foreach ($e in $essais) {
+        if ($e.H.IsCompleted) { try { $e.Ps.EndInvoke($e.H) } catch {}; $e.Ps.Dispose() }
+        else { $null = $e.Ps.BeginStop($null, $null) }  # pas fini à temps : compté comme mort, arrêté sans attendre
+    })
+    $null = $pool.BeginClose($null, $null)
     $res = foreach ($nom in $dns.Keys) {
         if (-not $dns[$nom]) { continue }
         if ($nom -notlike 'Actuel*' -and @($dns[$nom])[0] -in $actuel) { continue }  # même serveur que l'actuel : pas de doublon
