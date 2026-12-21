@@ -183,10 +183,13 @@ $($cartes -join "`n")
         <Button Name="ToutMaj" DockPanel.Dock="Top" Style="{StaticResource Pill}" Content="TOUT METTRE À JOUR" Height="44" FontSize="14" Margin="0,0,0,14"
                 Background="Transparent" Foreground="#4ADE80" BorderBrush="#4ADE80" BorderThickness="2"
                 ToolTip="Montre les mises à jour Windows, pilotes et logiciels avec leur poids : tu coches ce que tu veux installer."/>
+        <Button Name="Turbo" DockPanel.Dock="Top" Style="{StaticResource Pill}" Content="TURBO" Height="44" FontSize="14" Margin="0,0,0,14" Background="#4ADE80" Foreground="#0E1116"
+                ToolTip="Analyse tout ce qui se lance avec Windows (Defender compris) et te laisse choisir quoi couper. Rien ne change sans ton accord."/>
         <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
           <Button Name="Desinstaller" Style="{StaticResource Btn}" Content="Désinstaller proprement"/>
           <Button Name="GrosFichiers" Style="{StaticResource Btn}" Content="Gros fichiers"/>
           <Button Name="Demarrage" Style="{StaticResource Btn}" Content="Programmes au démarrage"/>
+          <Button Name="AnnulerTurbo" Style="{StaticResource Btn}" Content="Annuler le Turbo" Visibility="Collapsed"/>
           <Button Name="Journal" Style="{StaticResource Btn}" Content="Voir le journal"/>
         </WrapPanel>
         <Border Style="{StaticResource Card}" Margin="0" Padding="14,12"><DockPanel>
@@ -205,7 +208,7 @@ $win = [Windows.Markup.XamlReader]::Parse($xaml)
 if (Test-Path "$dir\icone.ico") { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$dir\icone.ico", 'None', 'OnLoad') }
 $el = @{}
 foreach ($n in 'Maj', 'Version', 'Min', 'Close', 'Ring', 'Spinner', 'Score', 'ScoreLabel', 'Analyse', 'Lancer', 'ToutMaj', 'Status', 'Boost', 'BoostInfo', 'Cpu', 'Gpu', 'Ram', 'Disk',
-               'TJunk', 'TDrv', 'TDns', 'TVir', 'Demarrage', 'Desinstaller', 'GrosFichiers', 'Journal', 'Log') { $el[$n] = $win.FindName($n) }
+               'TJunk', 'TDrv', 'TDns', 'TVir', 'Demarrage', 'Desinstaller', 'GrosFichiers', 'Journal', 'Log', 'Turbo', 'AnnulerTurbo') { $el[$n] = $win.FindName($n) }
 $cases = foreach ($g in $groupes) { foreach ($l in $g.L) { $win.FindName('opt_' + ($l -split '\|')[0]) } }
 $couleur = { param($hex) (New-Object Windows.Media.BrushConverter).ConvertFromString($hex) }
 
@@ -264,7 +267,7 @@ function Start-Tache([string]$ids, [bool]$sim, [string]$sel = '') {
     $script:sim = $sim; $script:r = @{ Go = 0.0; Drv = 0; Vir = 0; Logi = 0; DnsLent = $false; Reboot = $false; Disque = $false }; $script:dnsSuivant = $false
     $script:proc = [Diagnostics.Process]::Start($psi); $script:finiA = $null
     $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
-    $el.Log.Clear(); $el.Spinner.Visibility = 'Visible'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $false
+    $el.Log.Clear(); $el.Spinner.Visibility = 'Visible'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $false
     foreach ($x in $cases) { $x.IsEnabled = $false }
     $el.Status.Text = if ($sim) { 'Analyse en cours… (environ 1 minute)' } else { 'Nettoyage en cours… ne ferme pas l''appli.' }
     $el.Score.Text = '0%'; $el.ScoreLabel.Text = if ($sim) { 'Analyse' } else { 'En cours' }
@@ -323,7 +326,7 @@ $timer.Add_Tick({
         if (((Get-Date) - $script:finiA).TotalSeconds -lt 2) { return }  # laisse le temps de lire les dernières lignes
     }
     $timer.Stop(); $script:proc = $null; $script:lecture = $null; $script:finiA = $null
-    $el.Spinner.Visibility = 'Collapsed'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $true
+    $el.Spinner.Visibility = 'Collapsed'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $true
     if ($script:collecte) {
         $script:majPret = $true
         $el.ToutMaj.Content = if ($script:majListe.Count) { "TOUT METTRE À JOUR : $($script:r.Drv) WINDOWS/PILOTE(S), $($script:r.Logi) LOGICIEL(S)" } else { 'TOUT EST À JOUR' }
@@ -367,9 +370,15 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
     $c_Titre.Text = $titre; $c_Info.Text = $info; $c_Ok.Content = $bouton
     if (-not $Recherche) { $c_Filtre.Visibility = 'Collapsed' }
     $gris = & $couleur '#8B95A7'
+    $niveaux = [bool]($items | Where-Object { $_.Niveau }); $groupe = ''  # Turbo : titres de groupe, texte vert ou orange
+    if ($niveaux) { $c_Tout.Content = 'Cocher les verts' }
     foreach ($i in $items) {
+        if ($i.Groupe -and $i.Groupe -ne $groupe) {
+            $groupe = $i.Groupe
+            [void]$c_Liste.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $groupe; FontSize = 16; FontWeight = 'SemiBold'; Margin = '0,14,0,4' }))
+        }
         $sp = New-Object Windows.Controls.StackPanel
-        [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $i.Texte; TextWrapping = 'Wrap' }))
+        [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $i.Texte; TextWrapping = 'Wrap'; Foreground = $(& $couleur $(if ($i.Niveau -eq 'vert') { '#4ADE80' } elseif ($i.Niveau) { '#FBBF24' } else { '#C9D1DC' })) }))
         if ($i.Detail) { [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $i.Detail; TextWrapping = 'Wrap'; FontSize = 12; Foreground = $gris })) }
         $cb = New-Object Windows.Controls.CheckBox -Property @{ Content = $sp; IsChecked = [bool]$i.Coche; Tag = $i; Margin = '0,6' }
         $cb.SetResourceReference([Windows.FrameworkElement]::StyleProperty, 'Toggle')
@@ -384,10 +393,10 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
     Update-Total
     $c_Filtre.Add_TextChanged({
         $f = $c_Filtre.Text.Trim()
-        foreach ($cb in $c_Liste.Children) { $cb.Visibility = if (-not $f -or "$($cb.Tag.Texte) $($cb.Tag.Detail)".IndexOf($f, [StringComparison]::OrdinalIgnoreCase) -ge 0) { 'Visible' } else { 'Collapsed' } }
+        foreach ($cb in $c_Liste.Children) { $cb.Visibility = if (-not $f -or ($cb.Tag -and "$($cb.Tag.Texte) $($cb.Tag.Detail)".IndexOf($f, [StringComparison]::OrdinalIgnoreCase) -ge 0)) { 'Visible' } else { 'Collapsed' } }
     })
-    $c_Tout.Add_Click({ foreach ($cb in $c_Liste.Children) { if ($cb.Visibility -eq 'Visible') { $cb.IsChecked = $true } }; Update-Total })
-    $c_Rien.Add_Click({ foreach ($cb in $c_Liste.Children) { $cb.IsChecked = $false }; Update-Total })
+    $c_Tout.Add_Click({ foreach ($cb in $c_Liste.Children) { if ($cb.Tag -and $cb.Visibility -eq 'Visible' -and $cb.Tag.Niveau -ne 'orange') { $cb.IsChecked = $true } }; Update-Total })
+    $c_Rien.Add_Click({ foreach ($cb in $c_Liste.Children) { if ($cb.Tag) { $cb.IsChecked = $false } }; Update-Total })
     $c_Ok.Add_Click({ $script:dlg.DialogResult = $true })
     $c_Annuler.Add_Click({ $script:dlg.DialogResult = $false })
     if ($d.ShowDialog()) { $c_Liste.Children | Where-Object IsChecked | ForEach-Object Tag }
@@ -576,6 +585,51 @@ $el.Desinstaller.Add_Click({
     $script:file = New-Object Collections.Queue
     foreach ($c in $choix) { $script:file.Enqueue($c.Valeur) }
     Start-Desinstall
+})
+
+# --- Turbo : Turbo.ps1 analyse, tu coches, puis il applique. Tout est sauvegardé dans le dossier Turbo pour « Annuler le Turbo ».
+function Update-Turbo { $el.AnnulerTurbo.Visibility = if (Test-Path "$dir\Turbo\etat.xml") { 'Visible' } else { 'Collapsed' } }
+Update-Turbo
+$turboTimer = New-Object Windows.Threading.DispatcherTimer -Property @{ Interval = [TimeSpan]::FromMilliseconds(120) }
+function Start-Turbo([string]$mode) {
+    if ($script:proc -or $script:job -or $script:prog) { $el.Status.Text = 'Attends la fin de ce qui est en cours.'; return }
+    $psi = New-Object Diagnostics.ProcessStartInfo 'powershell.exe'
+    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\Turbo.ps1`" -Mode $mode"
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $anim.Stop(); $script:turboMode = $mode
+    $script:proc = [Diagnostics.Process]::Start($psi); $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
+    $el.Log.Clear(); $el.Spinner.Visibility = 'Visible'; $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $false
+    $el.Ring.Stroke = & $couleur '#4ADE80'; Set-Ring 0; $el.Score.Text = '0%'; $el.ScoreLabel.Text = 'Turbo'
+    $el.Status.Text = switch ($mode) { 'Scan' { 'Analyse complète du PC… (1 à 2 minutes, rien n''est changé)' } 'Appliquer' { 'Turbo en cours… ne ferme pas l''appli.' } default { 'Remise des réglages d''avant…' } }
+    $turboTimer.Start()
+}
+$turboTimer.Add_Tick({
+    while ($script:lecture -and $script:lecture.IsCompleted) {
+        if ($script:lecture.Status -ne 'RanToCompletion' -or $null -eq $script:lecture.Result) { $script:lecture = $null; break }
+        $ligne = $script:lecture.Result
+        if ($ligne -match '^@@(\d+)$') { $el.Score.Text = "$($Matches[1])%"; Set-Ring ([int]$Matches[1]) } else { $el.Log.AppendText("$ligne`n") }
+        $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
+    }
+    if ($script:lecture -or -not $script:proc.HasExited) { return }
+    $turboTimer.Stop(); $rate = $script:proc.ExitCode -ne 0; $script:proc = $null
+    $el.Spinner.Visibility = 'Collapsed'; $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $true
+    Update-Turbo
+    if ($rate) { $el.Score.Text = '!'; $el.Status.Text = 'Le Turbo s''est arrêté sur une erreur : regarde l''activité à droite.'; return }
+    Set-Ring 100; $el.Score.Text = 'OK'
+    if ($script:turboMode -ne 'Scan') { $el.Status.Text = 'Terminé ! Redémarre ton PC pour que tout soit pris en compte.'; $el.Log.ScrollToEnd(); return }
+    $scan = Import-Clixml "$dir\Turbo\scan.xml"
+    $items = @($scan.Items | Where-Object { $_ })
+    if (-not $items) { $el.Status.Text = 'Rien à couper : ton PC est déjà au top.'; return }
+    $el.Status.Text = "$($items.Count) élément(s) trouvé(s). Le détail est dans l'activité."
+    $info = 'Vert = sans risque (déjà coché). Orange = ça dépend de toi, lis la ligne avant de cocher. Tout peut être remis avec « Annuler le Turbo », sauf les applis à réinstaller depuis le Store.'
+    $choix = @(Show-Choix 'Turbo : choisis quoi changer' $info $items 'LANCER LE TURBO' -Recherche)
+    if (-not $choix) { $el.Status.Text = 'Turbo annulé, rien n''a été changé.'; return }
+    $choix | Export-Clixml "$dir\Turbo\choix.xml" -Depth 6 -Encoding UTF8
+    Start-Turbo 'Appliquer'
+})
+$el.Turbo.Add_Click({ Start-Turbo 'Scan' })
+$el.AnnulerTurbo.Add_Click({
+    if ([Windows.MessageBox]::Show($win, "Remettre tous les réglages d'avant le Turbo ?`n`nLes protections rallumées restent actives.", 'Jmb Optimizer', 'YesNo', 'Question') -eq 'Yes') { Start-Turbo 'Annuler' }
 })
 
 # --- Boutons

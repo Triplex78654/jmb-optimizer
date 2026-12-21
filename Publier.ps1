@@ -9,7 +9,7 @@ Set-Content version.txt "$Version" -Encoding Ascii
 # Zip fait AVANT le commit : s'il échoue (fichier bloqué...), rien n'est envoyé et tu peux relancer.
 $zip = Join-Path $env:TEMP 'JmbOptimizer.zip'
 Remove-Item $zip -ErrorAction SilentlyContinue
-try { Compress-Archive -Path Interface.ps1, Nettoyage.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath $zip -Force -ErrorAction Stop }
+try { Compress-Archive -Path Interface.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath $zip -Force -ErrorAction Stop }
 catch { Set-Content version.txt "$avant" -Encoding Ascii; throw "Zip impossible ($($_.Exception.Message)). Ferme Jmb Optimizer et relance." }
 git add -A; git commit -m "v$Version : $Notes"; git push
 if ($LASTEXITCODE) { throw 'git push a échoué' }
