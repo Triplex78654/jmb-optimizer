@@ -402,7 +402,7 @@ function Assert-Action($a, $avant, [bool]$retour) {
                     '^HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\(ContentDeliveryManager|AdvertisingInfo|GameDVR|Themes\\Personalize|Explorer\\Advanced)$', '^HKCU:\\(System\\GameConfigStore|Software\\Microsoft\\GameBar|Control Panel\\Desktop\\WindowMetrics)$'
                 )
                 $politiques = @{ 'Windows\DataCollection' = 'AllowTelemetry'; 'Dsh' = 'AllowNewsAndInterests'; 'Edge' = 'StartupBoostEnabled', 'BackgroundModeEnabled'; 'Windows\DeliveryOptimization' = 'DODownloadMode'; 'Windows\AppPrivacy' = 'LetAppsRunInBackground' }
-                [bool]($permis | Where-Object { $p -match $_ }) -or ($p -like 'HKLM:\SOFTWARE\Policies\Microsoft\*' -and $a.N -in @($politiques[$p.Substring(35)]))
+                [bool]($permis | Where-Object { $p -match $_ }) -or ($p -like 'HKLM:\SOFTWARE\Policies\Microsoft\*' -and $a.N -in @($politiques[$p.Substring(34)]))
             }
         }
         'service' {
