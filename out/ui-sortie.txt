@@ -1,0 +1,7 @@
+Cannot index into a null array.
+At D:\a\jmb-optimizer\jmb-optimizer\Interface.ps1:225 char:1
++ $boostGuid = ($plans | Select-String '([0-9a-f-]{36})\s+\((Performanc ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : NullArray
+ 

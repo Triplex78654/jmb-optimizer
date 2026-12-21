@@ -1,0 +1,334 @@
+ok : chemins lus
+--- ATTAQUES SIMULÉES
+ok : refusé : couper Defender
+ok : refusé : recouper Defender en annulant
+ok : refusé : couper le service Defender
+ok : refusé : couper le pare-feu
+ok : refusé : ajouter un virus au démarrage
+ok : refusé : couper Defender par le registre
+ok : refusé : couper l'UAC
+ok : refusé : installer une fausse appli en annulant
+ok : refusé : action inventée
+ok : lien piégé non suivi, vrai déchet supprimé
+--- ANALYSE
+Maintenant : 2.7 Go de RAM sur 16.0 Go, 145 processus, 106 services (PC allumé depuis 2 min)
+@@10
+
+Ce qui prend le plus de RAM :
+  svchost                             1.2 Go   (79 processus)
+  powershell                          375 Mo   (3 processus)
+  MsMpEng                             195 Mo   (1 processus)
+  explorer                            160 Mo   (1 processus)
+  StartMenuExperienceHost             133 Mo   (1 processus)
+  SearchHost                          114 Mo   (1 processus)
+  Runner.Worker                        95 Mo   (1 processus)
+  WindowsTerminal                      85 Mo   (1 processus)
+  WaAppAgent                           85 Mo   (1 processus)
+  dwm                                  72 Mo   (1 processus)
+  Runner.Listener                      71 Mo   (1 processus)
+  WindowsAzureGuestAgent               69 Mo   (1 processus)
+
+Sécurité :
+  Defender : actif, 225 Mo de RAM, temps réel NON, signatures de 0 jour(s)
+  ATTENTION : la protection contre les falsifications est coupée. Seul toi peux la remettre : Sécurité Windows > Protection contre les virus > Gérer les paramètres.
+  Pare-feu : actif
+@@25
+Cachettes de virus connues :
+  rien de suspect.
+@@32
+
+Matériel bridé :
+  Pilote en erreur (code 28) : VMBUS\{C376C1C3-D276-48D2-90A9-C04748072C60}\{C4E5E7D1-D748-4AFC-979D-683167910A55}
+@@38
+@@50
+@@65
+@@80
+@@88
+@@96
+
+Gardé exprès (11) :
+  Defender : antivirus
+  GoogleUpdaterTaskSystem159.0.8140.0{42715102-4209-4064-950A-013C35159F18} : mises à jour de sécurité du navigateur
+  Microsoft Defender Antivirus Service : antivirus
+  Microsoft Defender Core Service : antivirus
+  Microsoft Edge Update Service (edgeupdate) : mises à jour de sécurité du navigateur
+  RdAgent : service Microsoft
+  Riot Vanguard : anti-cheat : le jeu ne se lancerait plus
+  SecurityHealth : antivirus
+  SQL Server VSS Writer : service Microsoft
+  Windows Azure Guest Agent : service Microsoft
+  WSL Service : service Microsoft
+
+28 élément(s) trouvé(s), rien n'a été changé.
+ok : analyse sans erreur
+[vert X] 1. Sécurité (renforcer) | Bloquer les logiciels indésirables | barres de pub et faux optimiseurs cachés dans des installeurs
+[vert X] 1. Sécurité (renforcer) | Protection dans le cloud | repère les virus très récents (envoie des infos sur les fichiers suspects à Microsoft)
+[vert X] 1. Sécurité (renforcer) | Rallumer la protection en temps réel | cette protection est coupée sur ton PC
+[vert X] 1. Sécurité (renforcer) | Rallumer la surveillance des comportements suspects | cette protection est coupée sur ton PC
+[vert X] 1. Sécurité (renforcer) | Rallumer l'analyse des scripts | cette protection est coupée sur ton PC
+[vert X] 1. Sécurité (renforcer) | Rallumer l'analyse des téléchargements | cette protection est coupée sur ton PC
+[vert X] 1. Sécurité (renforcer) | Refaire surveiller par Defender : C:\ | zone très large où un virus peut se cacher : je conseille d'enlever cette exception
+[vert X] 1. Sécurité (renforcer) | Refaire surveiller par Defender : D:\ | zone très large où un virus peut se cacher : je conseille d'enlever cette exception
+[vert X] 2. Defender (moins lourd, toujours aussi protégé) | Analyses planifiées en priorité basse | les jeux passent toujours avant
+[vert X] 3. Programmes au démarrage (à couper) | Steam [test] * | s'ouvrira normalement quand tu le lances · fichier introuvable · C:\Program Files (x86)\Steam\steam.exe
+[orange] 3. Programmes au démarrage (à couper) | Service Fabric Local Cluster Manager | je ne le connais pas : coche seulement si tu sais que tu n'en as pas besoin au démarrage · 36 Mo de RAM en ce moment · signé Microsoft Corporation · C:\Program Files\Microsoft SDKs\Service Fabric\Tools\ServiceFabricLocalClusterManager\ServiceFabricLocalClusterManager.exe
+[orange] 3. Programmes au démarrage (à couper) | AzureArcSetup | je ne le connais pas : coche seulement si tu sais que tu n'en as pas besoin au démarrage · 20 Mo de RAM en ce moment · signé Microsoft Corporation · C:\Windows\AzureArcSetup\Systray\AzureArcSysTray.exe
+[orange] 3. Programmes au démarrage (à couper) | TrucInconnu | je ne le connais pas : coche seulement si tu sais que tu n'en as pas besoin au démarrage · fichier introuvable · C:\Outils\truc.exe
+[vert X] 4. Services (à couper) | Registre à distance | le couper améliore aussi la sécurité · service RemoteRegistry
+[vert X] 4. Services (à couper) | Suivi des raccourcis réseau | répare des raccourcis entre PC d'une entreprise · service TrkWks
+[orange] 4. Services (à couper) | Impression | aucune imprimante trouvée ; coupe aussi « Imprimer en PDF » · service Spooler
+[orange] 5. Tâches planifiées (à couper) | Firefox Default Browser Agent 308046B0AF4A39CB | se lance de temps en temps · C:\Program Files\Mozilla Firefox\default-browser-agent.exe do-task "308046B0AF4A39CB"
+[orange] 5. Tâches planifiées (à couper) | HostedComputeAgent | se lance de temps en temps · C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+[orange] 5. Tâches planifiées (à couper) | JmbTest | se lance à l'allumage · cmd.exe /c exit
+[orange] 5. Tâches planifiées (à couper) | primer | se lance à l'allumage · C:\ProgramData\GitHub\Primer\primer.exe
+[vert X] 6. Windows en arrière-plan (à couper) | Edge préchargé en arrière-plan | Edge s'ouvre toujours quand tu veux ; il affichera « géré par votre organisation »
+[vert X] 6. Windows en arrière-plan (à couper) | Envoi de mises à jour Windows à d'autres PC | tes mises à jour arrivent toujours, directement de Microsoft
+[vert X] 6. Windows en arrière-plan (à couper) | Pubs, suggestions et applis installées sans demander | dans le menu Démarrer, les Paramètres et les notifications
+[vert X] 6. Windows en arrière-plan (à couper) | Widgets (météo et actualités) | plusieurs processus Edge en moins en arrière-plan
+[orange] 6. Windows en arrière-plan (à couper) | Applis du Store en arrière-plan | coupe aussi leurs notifications (mail, alarmes, WhatsApp du Store...)
+[orange] 7. Jeux | Couper la capture vidéo de la Game Bar | ne coche pas si tu fais des clips avec Win + Alt + R (AMD et NVIDIA ne sont pas concernés)
+[orange] 8. Effets visuels | Couper la transparence | moins joli, gain faible
+[orange] 9. Applis préinstallées (à désinstaller) | Hub de commentaires | ses données locales sont effacées ; réinstallable depuis le Microsoft Store
+ok : Steam proposé en vert
+ok : anti-cheat gardé
+ok : inconnu en orange, pas coché
+ok : tâche trouvée
+ok : services vitaux jamais proposés
+--- APPLIQUER
+Point de restauration Windows...
+  pas créé (Cannot find path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' because it does not exist.). La sauvegarde de Jmb Optimizer suffit pour « Annuler le Turbo ».
+@@15
+  Fait : Bloquer les logiciels indésirables
+@@18
+  Fait : Protection dans le cloud
+@@21
+  Fait : Rallumer la protection en temps réel
+@@25
+  Fait : Rallumer la surveillance des comportements suspects
+@@28
+  Fait : Rallumer l'analyse des scripts
+@@31
+  Fait : Rallumer l'analyse des téléchargements
+@@34
+  Fait : Refaire surveiller par Defender : C:\
+@@38
+  Fait : Refaire surveiller par Defender : D:\
+@@41
+  Fait : Analyses planifiées en priorité basse
+@@44
+  Fait : Steam [test] *
+@@47
+  Fait : Service Fabric Local Cluster Manager
+@@51
+  Fait : AzureArcSetup
+@@54
+  Fait : TrucInconnu
+@@57
+  Fait : Registre à distance
+@@60
+  Fait : Suivi des raccourcis réseau
+@@63
+  Fait : Firefox Default Browser Agent 308046B0AF4A39CB
+@@67
+  Fait : HostedComputeAgent
+@@70
+  Fait : JmbTest
+@@73
+  Fait : primer
+@@76
+  Fait : Edge préchargé en arrière-plan
+@@80
+  Fait : Envoi de mises à jour Windows à d'autres PC
+@@83
+  Fait : Pubs, suggestions et applis installées sans demander
+@@86
+  Fait : Widgets (météo et actualités)
+@@89
+  Fait : Applis du Store en arrière-plan
+@@93
+  Fait : Couper la capture vidéo de la Game Bar
+@@96
+  Fait : Couper la transparence
+@@99
+
+=== Turbo : 26 réglage(s) fait(s). Redémarre le PC, puis reclique sur TURBO pour voir l'avant / après. ===
+ok : appliqué (26 choisis)
+ok : réglé : Steam [test] * / Steam [test] *
+ok : réglé : Service Fabric Local Cluster Manager / Service Fabric Local Cluster Manager.lnk
+ok : réglé : AzureArcSetup / AzureArcSetup
+ok : réglé : TrucInconnu / TrucInconnu
+ok : réglé : Registre à distance
+ok : réglé : Suivi des raccourcis réseau
+ok : réglé : Firefox Default Browser Agent 308046B0AF4A39CB
+ok : réglé : HostedComputeAgent
+ok : réglé : JmbTest
+ok : réglé : primer
+ok : réglé : Edge préchargé en arrière-plan / StartupBoostEnabled
+ok : réglé : Edge préchargé en arrière-plan / BackgroundModeEnabled
+ok : réglé : Envoi de mises à jour Windows à d'autres PC / DODownloadMode
+ok : réglé : Pubs, suggestions et applis installées sans demander / SilentInstalledAppsEnabled
+ok : réglé : Pubs, suggestions et applis installées sans demander / SystemPaneSuggestionsEnabled
+ok : réglé : Pubs, suggestions et applis installées sans demander / SoftLandingEnabled
+ok : réglé : Pubs, suggestions et applis installées sans demander / SubscribedContent-338388Enabled
+ok : réglé : Pubs, suggestions et applis installées sans demander / SubscribedContent-338389Enabled
+ok : réglé : Pubs, suggestions et applis installées sans demander / SubscribedContent-338393Enabled
+ok : réglé : Pubs, suggestions et applis installées sans demander / SubscribedContent-353694Enabled
+ok : réglé : Pubs, suggestions et applis installées sans demander / SubscribedContent-353696Enabled
+ok : réglé : Pubs, suggestions et applis installées sans demander / Enabled
+ok : réglé : Widgets (météo et actualités) / AllowNewsAndInterests
+ok : réglé : Applis du Store en arrière-plan / LetAppsRunInBackground
+ok : réglé : Couper la capture vidéo de la Game Bar / AppCaptureEnabled
+ok : réglé : Couper la capture vidéo de la Game Bar / GameDVR_Enabled
+ok : réglé : Couper la transparence / EnableTransparency
+ok : les réglages principaux passent
+--- DEUXIÈME ANALYSE
+Maintenant : 3.1 Go de RAM sur 16.0 Go, 154 processus, 113 services (PC allumé depuis 3 min)
+Avant le Turbo : 2.8 Go de RAM sur 16.0 Go, 154 processus, 113 services (PC allumé depuis 2 min)
+  Redémarre pour voir le vrai résultat.
+@@10
+
+Ce qui prend le plus de RAM :
+  svchost                             1.3 Go   (84 processus)
+  MsMpEng                             471 Mo   (1 processus)
+  powershell                          370 Mo   (3 processus)
+  explorer                            160 Mo   (1 processus)
+  StartMenuExperienceHost             133 Mo   (1 processus)
+  SearchHost                          115 Mo   (1 processus)
+  Runner.Worker                        94 Mo   (1 processus)
+  WaAppAgent                           86 Mo   (1 processus)
+  WindowsTerminal                      85 Mo   (1 processus)
+  WmiPrvSE                             79 Mo   (4 processus)
+  dwm                                  72 Mo   (1 processus)
+  WindowsAzureGuestAgent               69 Mo   (1 processus)
+
+Sécurité :
+  Defender : actif, 503 Mo de RAM, temps réel NON, signatures de 0 jour(s)
+  ATTENTION : la protection contre les falsifications est coupée. Seul toi peux la remettre : Sécurité Windows > Protection contre les virus > Gérer les paramètres.
+  ATTENTION : la protection en temps réel est éteinte alors que le réglage est bon. Redémarre ; si ça continue, ouvre Sécurité Windows et rallume-la.
+  Pare-feu : actif
+@@25
+Cachettes de virus connues :
+  rien de suspect.
+@@32
+
+Matériel bridé :
+  Pilote en erreur (code 28) : VMBUS\{C376C1C3-D276-48D2-90A9-C04748072C60}\{C4E5E7D1-D748-4AFC-979D-683167910A55}
+@@38
+@@50
+@@65
+@@80
+@@88
+@@96
+
+Gardé exprès (11) :
+  Defender : antivirus
+  GoogleUpdaterTaskSystem159.0.8140.0{42715102-4209-4064-950A-013C35159F18} : mises à jour de sécurité du navigateur
+  Microsoft Defender Antivirus Service : antivirus
+  Microsoft Defender Core Service : antivirus
+  Microsoft Edge Update Service (edgeupdate) : mises à jour de sécurité du navigateur
+  RdAgent : service Microsoft
+  Riot Vanguard : anti-cheat : le jeu ne se lancerait plus
+  SecurityHealth : antivirus
+  SQL Server VSS Writer : service Microsoft
+  Windows Azure Guest Agent : service Microsoft
+  WSL Service : service Microsoft
+
+2 élément(s) trouvé(s), rien n'a été changé.
+ok : plus proposé une fois coupé
+ok : avant / après affiché
+--- ANNULER
+  Remis : Couper la transparence
+@@3
+  Remis : Couper la capture vidéo de la Game Bar
+@@6
+@@8
+  Remis : Applis du Store en arrière-plan
+@@11
+  Remis : Widgets (météo et actualités)
+@@14
+  Remis : Pubs, suggestions et applis installées sans demander
+@@16
+@@19
+@@22
+@@25
+@@28
+@@30
+@@33
+@@36
+@@38
+  Remis : Envoi de mises à jour Windows à d'autres PC
+@@41
+  Remis : Edge préchargé en arrière-plan
+@@44
+@@47
+  Remis : primer
+@@50
+  Remis : JmbTest
+@@52
+  Remis : HostedComputeAgent
+@@55
+  Remis : Firefox Default Browser Agent 308046B0AF4A39CB
+@@58
+  Remis : Suivi des raccourcis réseau
+@@60
+  Remis : Registre à distance
+@@63
+  Remis : TrucInconnu
+@@66
+  Remis : AzureArcSetup
+@@69
+  Remis : Service Fabric Local Cluster Manager
+@@72
+  Remis : Steam [test] *
+@@74
+  Remis : Analyses planifiées en priorité basse
+@@77
+  Gardé pour ta sécurité : Refaire surveiller par Defender : D:\
+@@80
+  Gardé pour ta sécurité : Refaire surveiller par Defender : C:\
+@@82
+  Gardé pour ta sécurité : Rallumer l'analyse des téléchargements
+@@85
+  Gardé pour ta sécurité : Rallumer l'analyse des scripts
+@@88
+  Gardé pour ta sécurité : Rallumer la surveillance des comportements suspects
+@@91
+  Gardé pour ta sécurité : Rallumer la protection en temps réel
+@@94
+  Gardé pour ta sécurité : Protection dans le cloud
+@@96
+  Gardé pour ta sécurité : Bloquer les logiciels indésirables
+@@99
+
+=== Turbo annulé : 28 réglage(s) remis. Redémarre le PC. ===
+ok : annulation sans erreur
+ok : remis comme avant : mp EnableLowCpuPriority [False]
+ok : remis comme avant : reg Steam [test] * [False||]
+ok : remis comme avant : reg Service Fabric Local Cluster Manager.lnk [True|Binary|4 0 0 0 0 0 0 0 0 0 0 0]
+ok : remis comme avant : reg AzureArcSetup [True|Binary|4 0 0 0 0 0 0 0 0 0 0 0]
+ok : remis comme avant : reg TrucInconnu [False||]
+ok : remis comme avant : service RemoteRegistry [auto]
+ok : remis comme avant : service TrkWks [auto]
+ok : remis comme avant : tache Firefox Default Browser Agent 308046B0AF4A39CB [True]
+ok : remis comme avant : tache HostedComputeAgent [True]
+ok : remis comme avant : tache JmbTest [True]
+ok : remis comme avant : tache primer [True]
+ok : remis comme avant : reg StartupBoostEnabled [False||]
+ok : remis comme avant : reg BackgroundModeEnabled [False||]
+ok : remis comme avant : reg DODownloadMode [False||]
+ok : remis comme avant : reg SilentInstalledAppsEnabled [True|DWord|1]
+ok : remis comme avant : reg SystemPaneSuggestionsEnabled [True|DWord|1]
+ok : remis comme avant : reg SoftLandingEnabled [True|DWord|1]
+ok : remis comme avant : reg SubscribedContent-338388Enabled [False||]
+ok : remis comme avant : reg SubscribedContent-338389Enabled [False||]
+ok : remis comme avant : reg SubscribedContent-338393Enabled [False||]
+ok : remis comme avant : reg SubscribedContent-353694Enabled [False||]
+ok : remis comme avant : reg SubscribedContent-353696Enabled [False||]
+ok : remis comme avant : reg Enabled [False||]
+ok : remis comme avant : reg AllowNewsAndInterests [False||]
+ok : remis comme avant : reg LetAppsRunInBackground [False||]
+ok : remis comme avant : reg AppCaptureEnabled [False||]
+ok : remis comme avant : reg GameDVR_Enabled [False||]
+ok : remis comme avant : reg EnableTransparency [True|DWord|1]
+ok : plus rien à annuler
+=== TOUT EST OK : 28 éléments trouvés, 26 appliqués puis remis ===
