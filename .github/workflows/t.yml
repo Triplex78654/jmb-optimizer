@@ -1,0 +1,24 @@
+on: {push: {branches: [turbo-test]}}
+permissions: {contents: write}
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          mkdir out | Out-Null
+          cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Turbo.ps1 > out\turbo.txt 2>&1"
+          exit 0
+      - shell: powershell
+        timeout-minutes: 12
+        continue-on-error: true
+        run: |
+          $env:JMB_OUT="$pwd\out"; $env:JMB_TEST="$pwd\.github\ui.ps1"
+          cmd /c "powershell -NoProfile -STA -ExecutionPolicy Bypass -File Interface.ps1 > out\ui-sortie.txt 2>&1"
+          exit 0
+      - if: always()
+        shell: bash
+        run: |
+          git config user.name t; git config user.email t@t; git checkout --orphan turbo-resultat; git reset -q; git add -f out; git commit -qm r; git push -f origin turbo-resultat
