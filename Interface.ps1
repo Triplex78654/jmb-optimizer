@@ -667,7 +667,8 @@ $majTimer.Add_Tick({
     try {
         $rel = $script:verif.Result | ConvertFrom-Json
         $distante = $rel.tag_name.TrimStart('v')
-        $script:zipUrl = ($rel.assets | Where-Object name -like '*.zip' | Select-Object -First 1).browser_download_url
+        $zip = $rel.assets | Where-Object name -like '*.zip' | Select-Object -First 1
+        $script:zipUrl = $zip.browser_download_url; $script:zipSha = "$($zip.digest)" -replace '^sha256:', ''
         if ($script:zipUrl -and (-not $locale -or [version]$distante -gt [version]$locale)) {
             $el.Maj.Content = "Mise à jour $distante"; $el.Maj.ToolTip = "Tu as la version $locale. Clique pour passer à la $distante."; $el.Maj.Visibility = 'Visible'
         }
@@ -677,9 +678,12 @@ $majTimer.Start()
 $el.Maj.Add_Click({
     if ($script:proc) { $el.Status.Text = 'Attends la fin du nettoyage avant de mettre à jour.'; return }
     $el.Maj.IsEnabled = $false; $el.Status.Text = 'Téléchargement de la mise à jour…'
-    $tmp = Join-Path $env:TEMP "jmb-maj-$PID"
+    $tmp = Join-Path $env:TEMP "jmb-maj-$([guid]::NewGuid().ToString('N'))"  # nom imprévisible : personne ne peut préparer un piège à cet endroit
     try {
+        if ("$script:zipUrl" -notlike "https://github.com/$depot/releases/download/*") { throw 'adresse de téléchargement inattendue' }
         Invoke-WebRequest $script:zipUrl -OutFile "$tmp.zip" -UseBasicParsing -ErrorAction Stop
+        # Empreinte donnée par GitHub : un zip abîmé ou remplacé en route n'est jamais installé.
+        if ($script:zipSha -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash "$tmp.zip" -Algorithm SHA256).Hash -ne $script:zipSha) { throw 'empreinte du zip incorrecte, rien n''a été installé' }
         Expand-Archive "$tmp.zip" $tmp -Force -ErrorAction Stop
         if (-not (Test-Path "$tmp\Interface.ps1")) { throw 'zip incomplet' }  # zip cassé : on ne touche à rien
         Get-ChildItem $tmp -Recurse -File | Unblock-File
