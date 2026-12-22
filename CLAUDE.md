@@ -1,0 +1,24 @@
+# Jmb Optimizer
+
+Optimiseur de PC Windows en PowerShell, sans installation. Dépôt public, utilisé par des amis du propriétaire. Tout est en français.
+
+## Fichiers
+- `Jmb Optimizer.bat` lance `Interface.ps1` en administrateur.
+- `Nettoyage.ps1` : analyse, nettoyage, mises à jour. `Turbo.ps1` : démarrage, services, applis préinstallées, avec annulation.
+
+## Règles de sécurité
+- Montrer avant de supprimer, et laisser l'utilisateur choisir.
+- Tout réglage modifié doit pouvoir être annulé. Fichiers vers la corbeille, registre sauvegardé dans `Sauvegardes`.
+- Ne jamais couper l'antivirus, le pare-feu, Windows Update ni les anti-cheats.
+- Pas de nettoyeur de registre, pas de vidage des caches de shaders.
+
+## Technique
+- Doit marcher avec Windows PowerShell 5.1 (celui de Windows) : pas de `??`, `?.`, ternaire ni `ForEach-Object -Parallel`.
+- Garder les `.ps1` en **UTF-8 avec BOM**, sinon les accents cassent sous PowerShell 5.1.
+
+## Tests (Windows)
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Logiciels.ps1` : sans risque.
+- `tests\Test-Turbo.ps1` : **change de vrais réglages** puis les remet. Seulement avec l'accord du propriétaire.
+
+## Publication
+`.\Publier.ps1 <version> "<notes>"` : change `version.txt`, pousse et crée la release, que les utilisateurs reçoivent. Uniquement avec accord.
