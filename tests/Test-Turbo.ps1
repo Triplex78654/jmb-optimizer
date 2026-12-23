@@ -76,6 +76,9 @@ Verifie (-not ($rates | Where-Object { $_ -match 'Steam|Truc|JmbTest|Pubs|Widget
 $items2 = @((Import-Clixml "$d\scan.xml").Items)
 Verifie (-not ($items2 | Where-Object Texte -in 'Steam [test] *', 'JmbTest', 'TrucInconnu')) 'plus proposé une fois coupé'
 Verifie ($sortie -match 'Avant le Turbo') 'avant / après affiché'
+'--- MESURE'; Lance Mesure
+$mes = Import-Clixml "$d\mesure.xml"
+Verifie ($code -eq 0 -and $mes.Avant.Ram -gt 0 -and $mes.Mesure.Processus -gt 0) 'mesure avant / après lisible'
 '--- ANNULER'; Lance Annuler
 Verifie ($code -eq 0) 'annulation sans erreur'
 for ($i = 0; $i -lt $actions.Count; $i++) {

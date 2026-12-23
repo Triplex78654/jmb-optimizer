@@ -4,6 +4,8 @@ Optimiseur de PC Windows en PowerShell, sans installation. Dépôt public, utili
 
 ## Fichiers
 - `Jmb Optimizer.bat` lance `Interface.ps1` en administrateur.
+- `Interface.ps1` : fenêtre WPF. Écran simple (un seul gros bouton jaune par écran, mots de tous les jours, seulement ce qui est sans risque) et « Options avancées » (tout le reste). Dessinée en 1240 x 800, réduite d'un bloc sur petit écran.
+- `polices/` : polices de l'interface (OFL). Une police modifiée doit changer de nom de fichier (l'ancienne est verrouillée pendant la mise à jour).
 - `Nettoyage.ps1` : analyse, nettoyage, mises à jour. `Turbo.ps1` : démarrage, services, applis préinstallées, avec annulation.
 
 ## Règles de sécurité

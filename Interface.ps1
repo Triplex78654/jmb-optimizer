@@ -7,15 +7,15 @@ if (-not $admin) {
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $dir = $PSScriptRoot
 
-# Options de « NETTOYER » : "id|libellé" (id = ce que comprend Nettoyage.ps1 -Choix). I = icône Segoe MDL2.
+# Options de « NETTOYER » : "id|libellé" (id = ce que comprend Nettoyage.ps1 -Choix).
 $groupes = @(
-    @{ T = 'Nettoyage'; I = '&#xE74D;'; L = 'temp|Fichiers temporaires', 'navig|Caches des navigateurs et de Discord', 'crash|Rapports de plantage',
+    @{ T = 'Nettoyage'; L = 'temp|Fichiers temporaires', 'navig|Caches des navigateurs et de Discord', 'crash|Rapports de plantage',
         "minia|Miniatures de l'explorateur", 'logs|Journaux Windows', "amd|Restes d'installation AMD", 'wu|Téléchargements Windows Update',
         'corbeille|Vider la corbeille', 'cookies|Cookies (te déconnecte des sites)' }
-    @{ T = 'Optimisation'; I = '&#xE945;'; L = 'dism|Composants Windows obsolètes (lent)', 'optim|Optimiser les SSD (TRIM)', 'sfc|Réparer les fichiers Windows (sfc, très lent)' }
-    @{ T = 'Mises à jour'; I = '&#xE964;'; L = 'pilotes|Vérifier Windows Update et les pilotes', 'logiciels|Vérifier les logiciels (winget)' }
-    @{ T = 'Sécurité et santé'; I = '&#xEA18;'; L = 'antivirus|Analyse antivirus rapide', 'sante|Santé des disques, place libre, redémarrage' }
-    @{ T = 'Internet'; I = '&#xE774;'; L = 'dns|Tester les 20 DNS', 'dnsauto|Passer sur le DNS le plus rapide' }
+    @{ T = 'Optimisation'; L = 'dism|Composants Windows obsolètes (lent)', 'optim|Optimiser les SSD (TRIM)', 'sfc|Réparer les fichiers Windows (sfc, très lent)' }
+    @{ T = 'Mises à jour'; L = 'pilotes|Vérifier Windows Update et les pilotes', 'logiciels|Vérifier les logiciels (winget)' }
+    @{ T = 'Sécurité et santé'; L = 'antivirus|Analyse antivirus rapide', 'sante|Santé des disques, place libre, redémarrage' }
+    @{ T = 'Internet'; L = 'dns|Tester les 20 DNS', 'dnsauto|Passer sur le DNS le plus rapide' }
 )
 $decoches = 'cookies', 'sfc', 'logiciels', 'dns', 'dnsauto'  # ce qui change des réglages, te déconnecte ou est très long : à activer toi-même
 # ANALYSER regarde tout ce qui se mesure sans rien changer. Installer passe toujours par « Tout mettre à jour » (tu choisis quoi).
@@ -28,42 +28,63 @@ $cartes = foreach ($g in $groupes) {
     }
     @"
 <Border Style="{StaticResource Card}"><StackPanel>
-  <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-    <Border Width="34" Height="34" CornerRadius="10" Background="#14301F">
-      <TextBlock FontFamily="Segoe MDL2 Assets" Text="$($g.I)" FontSize="16" Foreground="#4ADE80" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-    <TextBlock Text="$($g.T)" FontSize="16" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
-  </StackPanel>
+  <TextBlock Text="$($g.T)" FontSize="17" FontWeight="Bold" Margin="0,0,0,5"/>
   $($lignes -join "`n  ")
 </StackPanel></Border>
 "@
 }
+# Écran simple : 3 lignes au plus (programmes, fichiers, mises à jour), et 2 comparaisons avant / après.
+$rangs = foreach ($i in 0..2) { @"
+<CheckBox Name="L$i" Style="{StaticResource Ligne}"><DockPanel>
+  <TextBlock Name="L${i}Gain" DockPanel.Dock="Right" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="24" VerticalAlignment="Center" Margin="22,0,0,0"/>
+  <Button Name="L${i}Liste" DockPanel.Dock="Right" Style="{StaticResource LienBtn}" Content="Voir la liste" VerticalAlignment="Center"/>
+  <StackPanel VerticalAlignment="Center">
+    <TextBlock Name="L${i}Nom" FontSize="25" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Name="L${i}Quoi" FontSize="18" Foreground="#BFD9D6" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+  </StackPanel>
+</DockPanel></CheckBox>
+"@ }
+$compare = foreach ($i in 0..1) { @"
+<StackPanel Name="A$i" Grid.Column="$($i * 2)">
+  <TextBlock Name="A${i}Nom" FontSize="24" FontWeight="Bold" Margin="0,0,0,14"/>
+  <Border Name="A${i}Barre0" Height="84" CornerRadius="10" Background="#25535C" HorizontalAlignment="Left" Padding="22,0"><DockPanel>
+    <TextBlock Name="A${i}Val0" DockPanel.Dock="Right" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="36" VerticalAlignment="Center"/>
+    <TextBlock Text="Avant" FontSize="20" Foreground="#CFE0DD" VerticalAlignment="Center"/></DockPanel></Border>
+  <Border Name="A${i}Barre1" Height="84" CornerRadius="10" Background="#F3F8F6" HorizontalAlignment="Left" Padding="22,0" Margin="0,10,0,0"><DockPanel>
+    <TextBlock Name="A${i}Val1" DockPanel.Dock="Right" FontFamily="{DynamicResource Titre}" FontWeight="Bold" FontSize="36" Foreground="#0B2226" VerticalAlignment="Center"/>
+    <TextBlock Text="Maintenant" FontSize="20" FontWeight="SemiBold" Foreground="#0B2226" VerticalAlignment="Center"/></DockPanel></Border>
+</StackPanel>
+"@ }
+# Tout est dessiné en 1240 x 800 puis réduit d'un bloc si l'écran est plus petit : aucun texte coupé.
+$zone = [Windows.SystemParameters]::WorkArea
+$echelle = [math]::Min(1, [math]::Min($zone.Width / 1240, $zone.Height / 800))
 
 $xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Jmb Optimizer" Width="1240" Height="800" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize"
-        Background="#0E1116" Foreground="#E6EDF3" FontFamily="Segoe UI" FontSize="14" BorderBrush="#222A35" BorderThickness="1">
-  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="46" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
+        Title="Jmb Optimizer" Width="$([math]::Floor(1240 * $echelle))" Height="$([math]::Floor(800 * $echelle))" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize"
+        Background="#12343B" Foreground="#F3F8F6" FontFamily="{DynamicResource Texte}" FontSize="15" UseLayoutRounding="True">
+  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="$([math]::Floor(56 * $echelle))" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
   <Window.Resources>
+    <Style x:Key="Cadre"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="#F3F8F6" StrokeThickness="3" RadiusX="12" RadiusY="12" Margin="-4"/></ControlTemplate></Setter.Value></Setter></Style>
     <Style x:Key="Card" TargetType="Border">
-      <Setter Property="Background" Value="#161B22"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Padding" Value="18,14"/>
-      <Setter Property="Margin" Value="0,0,0,14"/><Setter Property="BorderBrush" Value="#222A35"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Background" Value="#0B2529"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="20,13"/><Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
-    <Style x:Key="Muted" TargetType="TextBlock"><Setter Property="Foreground" Value="#8B95A7"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style x:Key="Muted" TargetType="TextBlock"><Setter Property="Foreground" Value="#A9C6C4"/><Setter Property="FontSize" Value="14"/></Style>
     <Style x:Key="Toggle" TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#C9D1DC"/><Setter Property="Margin" Value="0,5"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#DCE9E7"/><Setter Property="Margin" Value="0,4"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Cadre}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
         <DockPanel Background="Transparent">
-          <Border x:Name="Track" DockPanel.Dock="Right" Width="40" Height="22" CornerRadius="11" Background="#2A3240" Margin="12,0,0,0">
-            <Ellipse x:Name="Knob" Width="16" Height="16" Fill="#8B95A7" HorizontalAlignment="Left" Margin="3,0,0,0">
-              <Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform></Ellipse>
+          <Border x:Name="Track" DockPanel.Dock="Right" Width="44" Height="24" CornerRadius="6" Background="#3B656C" Margin="12,0,0,0">
+            <Border x:Name="Knob" Width="18" Height="18" CornerRadius="3" Background="#A9C6C4" HorizontalAlignment="Left" Margin="3,0,0,0">
+              <Border.RenderTransform><TranslateTransform/></Border.RenderTransform></Border>
           </Border>
           <ContentPresenter VerticalAlignment="Center"/>
         </DockPanel>
         <ControlTemplate.Triggers>
           <Trigger Property="IsChecked" Value="True">
-            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="18" Duration="0:0:0.15"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="20" Duration="0:0:0.15"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
             <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.15"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
-            <Setter TargetName="Track" Property="Background" Value="#4ADE80"/><Setter TargetName="Knob" Property="Fill" Value="#0E1116"/>
+            <Setter TargetName="Track" Property="Background" Value="#F5C945"/><Setter TargetName="Knob" Property="Background" Value="#0B2226"/>
           </Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
@@ -71,10 +92,11 @@ $xaml = @"
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Btn" TargetType="Button">
-      <Setter Property="Foreground" Value="#E6EDF3"/><Setter Property="Background" Value="#1F2630"/><Setter Property="Padding" Value="14,9"/>
-      <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,8,8"/><Setter Property="FontSize" Value="13"/><Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="#F3F8F6"/><Setter Property="Background" Value="#25535C"/><Setter Property="Padding" Value="14,10"/><Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,8,8"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Cadre}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.85"/></Trigger>
@@ -83,132 +105,203 @@ $xaml = @"
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="Pill" TargetType="Button" BasedOn="{StaticResource Btn}">
-      <Setter Property="Height" Value="52"/><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Margin" Value="0,0,0,10"/>
+    <Style x:Key="LienBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#BFD9D6"/><Setter Property="FontSize" Value="15"/><Setter Property="Margin" Value="0"/>
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+    </Style>
+    <Style x:Key="Chrome" TargetType="Button" BasedOn="{StaticResource LienBtn}">
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="Foreground" Value="#F3F8F6"/><Setter Property="Width" Value="48"/><Setter Property="Height" Value="48"/>
+    </Style>
+    <!-- Le gros bouton jaune : un seul par écran, toujours au même endroit. Il s'enfonce quand on appuie. -->
+    <Style x:Key="GrosBtn" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#0B2226"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="FocusVisualStyle" Value="{StaticResource Cadre}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="26">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <Grid Background="Transparent">
+          <Border CornerRadius="16" Background="#B4860F" Margin="0,10,0,0"/>
+          <Border x:Name="Face" CornerRadius="16" Background="#F5C945" BorderBrush="#F5C945" BorderThickness="4" Margin="0,0,0,10" Padding="44,0"><ContentPresenter VerticalAlignment="Center"/></Border>
+        </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.88"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.7"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.35"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#FFD95F"/><Setter TargetName="Face" Property="BorderBrush" Value="#FFD95F"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Margin" Value="0,8,0,2"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="Chrome" TargetType="Button" BasedOn="{StaticResource Btn}">
-      <Setter Property="Background" Value="Transparent"/><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="10"/>
-      <Setter Property="Padding" Value="16,10"/><Setter Property="Margin" Value="0"/><Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+    <!-- Une chose à régler. Tag : « ici » = en cours, « rate » = pas pu. -->
+    <Style x:Key="Ligne" TargetType="CheckBox">
+      <Setter Property="Height" Value="108"/><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F3F8F6"/><Setter Property="FocusVisualStyle" Value="{StaticResource Cadre}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+        <Border x:Name="Fond" Background="#183E46" BorderBrush="Transparent" BorderThickness="2" CornerRadius="12" Padding="26,0"><DockPanel>
+          <Border x:Name="Carre" DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="6" BorderThickness="3" BorderBrush="#7FA3A3" Background="Transparent" VerticalAlignment="Center" Margin="0,0,26,0">
+            <Path x:Name="Coche" Visibility="Collapsed" Data="M0,7 L6,13 L17,0" Stroke="#0B2226" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+          <ContentPresenter/>
+        </DockPanel></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True">
+            <Setter TargetName="Fond" Property="Background" Value="#25535C"/><Setter TargetName="Carre" Property="Background" Value="#F5C945"/><Setter TargetName="Carre" Property="BorderBrush" Value="#F5C945"/><Setter TargetName="Coche" Property="Visibility" Value="Visible"/>
+          </Trigger>
+          <Trigger Property="Tag" Value="ici"><Setter TargetName="Fond" Property="Background" Value="#25535C"/><Setter TargetName="Carre" Property="BorderBrush" Value="#F5C945"/></Trigger>
+          <Trigger Property="Tag" Value="rate"><Setter TargetName="Carre" Property="BorderBrush" Value="#F4A05D"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="TileVal" TargetType="TextBlock"><Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Text" Value="—"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+    <Style x:Key="Fait" TargetType="TextBlock"><Setter Property="FontWeight" Value="Bold"/><Setter Property="FontSize" Value="15"/><Setter Property="Text" Value="?"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
   </Window.Resources>
 
-  <Grid>
-    <Grid.RowDefinitions><RowDefinition Height="46"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Viewbox Stretch="Uniform"><Grid Width="1240" Height="800">
+    <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
     <!-- Barre de titre -->
-    <DockPanel Margin="18,0,0,0">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-        <Button Name="Maj" Style="{StaticResource Btn}" Visibility="Collapsed" Margin="0,0,10,0" Padding="14,5" Background="#4ADE80" Foreground="#0E1116"
-                FontWeight="Bold" WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center"/>
+    <DockPanel Margin="32,0,4,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Name="Maj" Style="{StaticResource LienBtn}" Visibility="Collapsed" Margin="0,0,10,0" Padding="14,7" Background="#F3F8F6" Foreground="#0B2226"/>
+        <Button Name="Lien" Style="{StaticResource LienBtn}" Content="Options avancées" Margin="0,0,6,0"/>
         <Button Name="Min" Style="{StaticResource Chrome}" Content="&#xE921;" ToolTip="Réduire"/>
         <Button Name="Close" Style="{StaticResource Chrome}" Content="&#xE8BB;" ToolTip="Fermer"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE945;" Foreground="#4ADE80" FontSize="16" VerticalAlignment="Center"/>
-        <TextBlock Text="Jmb Optimizer" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-        <TextBlock Name="Version" Style="{StaticResource Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+        <TextBlock Text="Jmb Optimizer" FontFamily="{DynamicResource Titre}" FontWeight="Bold" FontSize="18" VerticalAlignment="Center"/>
+        <TextBlock Name="Version" Style="{StaticResource Muted}" Margin="10,2,0,0" VerticalAlignment="Center"/>
       </StackPanel>
     </DockPanel>
 
-    <Grid Grid.Row="1" Margin="22,6,22,22">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="340"/><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/><ColumnDefinition Width="400"/></Grid.ColumnDefinitions>
+    <!-- ===== Écran simple ===== -->
+    <Grid Name="VueSimple" Grid.Row="1" Margin="32,0,32,32">
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="198"/></Grid.RowDefinitions>
 
-      <!-- Colonne 1 : santé, boutons, boost, PC -->
-      <StackPanel>
-        <Border Style="{StaticResource Card}" Padding="22,20"><StackPanel>
-          <Grid Width="210" Height="210" Margin="0,0,0,18">
-            <Ellipse Stroke="#222A35" StrokeThickness="14"/>
-            <Ellipse Name="Ring" Stroke="#4ADE80" StrokeThickness="14" StrokeDashArray="0 1000" StrokeDashCap="Round" RenderTransformOrigin="0.5,0.5">
-              <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform></Ellipse>
-            <Ellipse Name="Spinner" Margin="-8" Stroke="#4ADE80" StrokeThickness="3" StrokeDashArray="1 5" Opacity="0.6" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
-              <Ellipse.RenderTransform><RotateTransform/></Ellipse.RenderTransform>
-              <Ellipse.Triggers><EventTrigger RoutedEvent="Loaded"><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:2.5" RepeatBehavior="Forever"/>
-              </Storyboard></BeginStoryboard></EventTrigger></Ellipse.Triggers></Ellipse>
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock Name="Score" Text="?" FontSize="56" FontWeight="Bold" HorizontalAlignment="Center"/>
-              <TextBlock Name="ScoreLabel" Text="Lance une analyse" Style="{StaticResource Muted}" HorizontalAlignment="Center"/>
-            </StackPanel>
-          </Grid>
-          <Button Name="Analyse" Style="{StaticResource Pill}" Content="ANALYSER" Background="#4ADE80" Foreground="#0E1116"/>
-          <Button Name="Lancer" Style="{StaticResource Pill}" Content="NETTOYER ET OPTIMISER" Background="Transparent" Foreground="#4ADE80" BorderBrush="#4ADE80" BorderThickness="2"/>          <TextBlock Name="Status" Text="Analyser ne change rien : c'est un aperçu." Style="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
-        </StackPanel></Border>
+      <StackPanel Name="PAccueil" Margin="0,40,0,0">
+        <TextBlock Name="AccTitre" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="78" LineHeight="84" LineStackingStrategy="BlockLineHeight"/>
+        <Grid Name="Etapes" Margin="0,66,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <StackPanel Orientation="Horizontal"><TextBlock Text="1" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="64" Foreground="#F5C945" Margin="0,-14,18,0"/>
+            <StackPanel><TextBlock Text="L'appli regarde ton PC" FontSize="26" FontWeight="Bold"/><TextBlock Text="2 minutes, rien ne change" FontSize="20" Foreground="#BFD9D6"/></StackPanel></StackPanel>
+          <StackPanel Orientation="Horizontal" Grid.Column="1"><TextBlock Text="2" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="64" Foreground="#F5C945" Margin="0,-14,18,0"/>
+            <StackPanel><TextBlock Text="Tu dis oui" FontSize="26" FontWeight="Bold"/><TextBlock Text="Tout est déjà coché pour toi" FontSize="20" Foreground="#BFD9D6"/></StackPanel></StackPanel>
+          <StackPanel Orientation="Horizontal" Grid.Column="2"><TextBlock Text="3" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="64" Foreground="#F5C945" Margin="0,-14,18,0"/>
+            <StackPanel><TextBlock Text="Tu redémarres" FontSize="26" FontWeight="Bold"/><TextBlock Text="Et c'est fini" FontSize="20" Foreground="#BFD9D6"/></StackPanel></StackPanel>
+        </Grid>
+        <TextBlock Name="AccSous" FontSize="24" LineHeight="34" Foreground="#BFD9D6" TextWrapping="Wrap" Margin="0,34,0,0" Visibility="Collapsed"/>
+      </StackPanel>
 
-        <Border Style="{StaticResource Card}"><DockPanel>
-          <CheckBox Name="Boost" DockPanel.Dock="Right" Style="{StaticResource Toggle}" VerticalAlignment="Center"/>
-          <StackPanel>
-            <TextBlock Text="Mode Boost" FontSize="16" FontWeight="SemiBold"/>
-            <TextBlock Name="BoostInfo" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
-          </StackPanel>
-        </DockPanel></Border>
+      <StackPanel Name="PListe" Margin="0,14,0,0" Visibility="Collapsed">
+        <TextBlock Name="LisTitre" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="52" LineHeight="60" LineStackingStrategy="BlockLineHeight"/>
+        <TextBlock Name="LisSous" FontSize="20" Foreground="#BFD9D6" Margin="0,4,0,22"/>
+$($rangs -join "`n")
+      </StackPanel>
 
+      <StackPanel Name="PApres" Margin="0,14,0,0" Visibility="Collapsed">
+        <TextBlock Name="ApTitre" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="60" LineHeight="68" LineStackingStrategy="BlockLineHeight"/>
+        <Grid Margin="0,32,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="560"/><ColumnDefinition Width="56"/><ColumnDefinition Width="560"/></Grid.ColumnDefinitions>
+$($compare -join "`n")
+        </Grid>
+        <TextBlock Name="ApNote" FontSize="20" Foreground="#BFD9D6" Margin="0,28,0,0"/>
+      </StackPanel>
+
+      <Button Name="Gros" Grid.Row="1" Style="{StaticResource GrosBtn}"><DockPanel>
+        <Path Name="GrosIcone" DockPanel.Dock="Right" Width="76" Height="76" Stroke="#0B2226" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Name="GrosTitre" FontFamily="{DynamicResource Titre}" FontWeight="Bold" FontSize="66" LineHeight="74" LineStackingStrategy="BlockLineHeight"/>
+          <TextBlock Name="GrosSous" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0"/>
+        </StackPanel></DockPanel></Button>
+      <Grid Name="Barre" Grid.Row="1" Margin="0,0,0,10" Visibility="Collapsed">
+        <Border CornerRadius="16" Background="#25535C"/>
+        <Border Name="BarreFond" CornerRadius="16" Background="#3C7A80" HorizontalAlignment="Left" Width="32">
+          <Border.Triggers><EventTrigger RoutedEvent="Loaded"><BeginStoryboard><Storyboard>
+            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.6" Duration="0:0:1.1" AutoReverse="True" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></EventTrigger></Border.Triggers></Border>
+        <StackPanel VerticalAlignment="Center" Margin="48,0">
+          <TextBlock Name="BarreTitre" FontFamily="{DynamicResource Titre}" FontWeight="Bold" FontSize="66" LineHeight="74" LineStackingStrategy="BlockLineHeight"/>
+          <TextBlock Name="BarreSous" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+
+    <!-- ===== Options avancées : tout le reste ===== -->
+    <Grid Name="VueAvancee" Grid.Row="1" Margin="32,4,32,24" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="372"/><ColumnDefinition Width="16"/><ColumnDefinition Width="372"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+      <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
+        <TextBlock Text="Options avancées" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="34"/>
+        <TextBlock Text="Coche ce que tu veux, puis appuie sur le bouton jaune." Style="{StaticResource Muted}" FontSize="16"/>
+      </StackPanel>
+
+      <StackPanel Grid.Row="1">
+$($cartes[0..1] -join "`n")
+      </StackPanel>
+      <StackPanel Grid.Row="1" Grid.Column="2">
+$($cartes[2..4] -join "`n")
         <Border Style="{StaticResource Card}"><StackPanel>
-          <TextBlock Text="Ton PC" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
-          <TextBlock Name="Cpu" Style="{StaticResource Muted}" Margin="0,2"/>
-          <TextBlock Name="Gpu" Style="{StaticResource Muted}" Margin="0,2"/>
-          <TextBlock Name="Ram" Style="{StaticResource Muted}" Margin="0,2"/>
-          <TextBlock Name="Disk" Style="{StaticResource Muted}" Margin="0,2"/>
+          <CheckBox Name="Boost" Style="{StaticResource Toggle}" Margin="0,0,0,2"><TextBlock Text="Mode Boost" FontSize="17" FontWeight="Bold"/></CheckBox>
+          <TextBlock Name="BoostInfo" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
         </StackPanel></Border>
       </StackPanel>
 
-      <!-- Colonne 2 : options de NETTOYER -->
-      <DockPanel Grid.Column="2">
-        <StackPanel DockPanel.Dock="Top" Margin="2,0,0,12">
-          <TextBlock Text="Ton PC, propre et rapide" FontSize="26" FontWeight="Bold"/>
-          <TextBlock Text="Choisis ce que fait « Nettoyer et optimiser »." Style="{StaticResource Muted}" FontSize="14"/>
+      <DockPanel Grid.Row="2" Grid.ColumnSpan="3">
+        <Button Name="Lancer" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Lancer ce qui est coché" Background="#F5C945" Foreground="#0B2226" FontSize="17" FontWeight="Bold" Padding="22,14" Margin="8,0,0,0"/>
+        <Button Name="Analyse" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Analyser" FontSize="17" Padding="22,14" Margin="12,0,0,0" ToolTip="Montre ce qui peut être nettoyé, sans rien changer."/>
+        <StackPanel VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <Ellipse Name="Spinner" Width="18" Height="18" Margin="0,0,10,0" Stroke="#F5C945" StrokeThickness="3" StrokeDashArray="3 2" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
+              <Ellipse.RenderTransform><RotateTransform/></Ellipse.RenderTransform>
+              <Ellipse.Triggers><EventTrigger RoutedEvent="Loaded"><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:1.6" RepeatBehavior="Forever"/>
+              </Storyboard></BeginStoryboard></EventTrigger></Ellipse.Triggers></Ellipse>
+            <TextBlock Name="Score" FontFamily="{DynamicResource Titre}" FontWeight="Bold" FontSize="22"/>
+            <TextBlock Name="ScoreLabel" FontSize="16" FontWeight="SemiBold" Margin="8,5,0,0"/>
+          </StackPanel>
+          <TextBlock Name="Status" Text="Analyser ne change rien : c'est un aperçu." Style="{StaticResource Muted}" TextWrapping="Wrap" MaxHeight="40"/>
+          <Grid Height="4" Width="330" HorizontalAlignment="Left" Margin="0,5,0,0"><Border Background="#25535C" CornerRadius="2"/><Border Name="AvBarre" Background="#F5C945" CornerRadius="2" HorizontalAlignment="Left" Width="0"/></Grid>
         </StackPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Hidden"><StackPanel>
-$($cartes -join "`n")
-        </StackPanel></ScrollViewer>
       </DockPanel>
 
-      <!-- Colonne 3 : résultats et activité -->
-      <DockPanel Grid.Column="4">
-        <UniformGrid DockPanel.Dock="Top" Columns="2" Margin="-6,0,-6,8">
-          <Border Style="{StaticResource Card}" Margin="6"><StackPanel><TextBlock Text="Fichiers inutiles" Style="{StaticResource Muted}"/><TextBlock Name="TJunk" Style="{StaticResource TileVal}"/></StackPanel></Border>
-          <Border Style="{StaticResource Card}" Margin="6"><StackPanel><TextBlock Text="Mises à jour" Style="{StaticResource Muted}"/><TextBlock Name="TDrv" Style="{StaticResource TileVal}"/></StackPanel></Border>
-          <Border Style="{StaticResource Card}" Margin="6"><StackPanel><TextBlock Text="DNS le plus rapide" Style="{StaticResource Muted}"/><TextBlock Name="TDns" Style="{StaticResource TileVal}" FontSize="17"/></StackPanel></Border>
-          <Border Style="{StaticResource Card}" Margin="6"><StackPanel><TextBlock Text="Menaces" Style="{StaticResource Muted}"/><TextBlock Name="TVir" Style="{StaticResource TileVal}"/></StackPanel></Border>
+      <DockPanel Grid.Column="4" Grid.RowSpan="3" Margin="0,6,0,0">
+        <TextBlock DockPanel.Dock="Top" Text="Outils" FontSize="17" FontWeight="Bold" Margin="0,0,0,8"/>
+        <UniformGrid DockPanel.Dock="Top" Columns="2" Margin="0,0,-8,4">
+          <Button Name="Turbo" Style="{StaticResource Btn}" Content="Turbo détaillé" Padding="4,10" ToolTip="Montre tout ce qui se lance avec Windows et te laisse choisir quoi couper. Rien ne change sans ton accord."/>
+          <Button Name="AnnulerTurbo" Style="{StaticResource Btn}" Content="Annuler le Turbo" Padding="4,10" ToolTip="Remet les réglages d'avant le Turbo."/>
+          <Button Name="ToutMaj" Style="{StaticResource Btn}" Content="Tout mettre à jour" Padding="4,10" ToolTip="Montre les mises à jour Windows, pilotes et logiciels avec leur poids : tu coches ce que tu veux installer."/>
+          <Button Name="Desinstaller" Style="{StaticResource Btn}" Content="Désinstaller proprement" Padding="4,10"/>
+          <Button Name="GrosFichiers" Style="{StaticResource Btn}" Content="Gros fichiers" Padding="4,10"/>
+          <Button Name="Demarrage" Style="{StaticResource Btn}" Content="Programmes au démarrage" FontSize="13" Padding="2,10"/>
+          <Button Name="Journal" Style="{StaticResource Btn}" Content="Voir le journal" Padding="4,10"/>
         </UniformGrid>
-        <Button Name="ToutMaj" DockPanel.Dock="Top" Style="{StaticResource Pill}" Content="TOUT METTRE À JOUR" Height="44" FontSize="14" Margin="0,0,0,14"
-                Background="Transparent" Foreground="#4ADE80" BorderBrush="#4ADE80" BorderThickness="2"
-                ToolTip="Montre les mises à jour Windows, pilotes et logiciels avec leur poids : tu coches ce que tu veux installer."/>
-        <Button Name="Turbo" DockPanel.Dock="Top" Style="{StaticResource Pill}" Content="TURBO" Height="44" FontSize="14" Margin="0,0,0,14" Background="#4ADE80" Foreground="#0E1116"
-                ToolTip="Analyse tout ce qui se lance avec Windows (Defender compris) et te laisse choisir quoi couper. Rien ne change sans ton accord."/>
-        <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-          <Button Name="Desinstaller" Style="{StaticResource Btn}" Content="Désinstaller proprement"/>
-          <Button Name="GrosFichiers" Style="{StaticResource Btn}" Content="Gros fichiers"/>
-          <Button Name="Demarrage" Style="{StaticResource Btn}" Content="Programmes au démarrage"/>
-          <Button Name="AnnulerTurbo" Style="{StaticResource Btn}" Content="Annuler le Turbo" Visibility="Collapsed"/>
-          <Button Name="Journal" Style="{StaticResource Btn}" Content="Voir le journal"/>
-        </WrapPanel>
-        <Border Style="{StaticResource Card}" Margin="0" Padding="14,12"><DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="Activité" FontWeight="SemiBold" Margin="0,0,0,8"/>
-          <TextBox Name="Log" IsReadOnly="True" Background="Transparent" BorderThickness="0" Foreground="#9FB0C3" FontFamily="Cascadia Mono, Consolas"
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}"><StackPanel>
+          <Grid Margin="0,2"><TextBlock Text="Fichiers inutiles" Style="{StaticResource Muted}"/><TextBlock Name="TJunk" Style="{StaticResource Fait}"/></Grid>
+          <Grid Margin="0,2"><TextBlock Text="Mises à jour" Style="{StaticResource Muted}"/><TextBlock Name="TDrv" Style="{StaticResource Fait}"/></Grid>
+          <Grid Margin="0,2"><TextBlock Text="DNS le plus rapide" Style="{StaticResource Muted}"/><TextBlock Name="TDns" Style="{StaticResource Fait}"/></Grid>
+          <Grid Margin="0,2"><TextBlock Text="Menaces" Style="{StaticResource Muted}"/><TextBlock Name="TVir" Style="{StaticResource Fait}"/></Grid>
+        </StackPanel></Border>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+          <TextBlock Name="Cpu" Style="{StaticResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Name="Gpu" Style="{StaticResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Name="Ram" Style="{StaticResource Muted}" FontSize="13"/>
+          <TextBlock Name="Disk" Style="{StaticResource Muted}" FontSize="13"/>
+        </StackPanel>
+        <Border Style="{StaticResource Card}" Margin="0" Padding="16,12"><DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Activité" FontSize="17" FontWeight="Bold" Margin="0,0,0,6"/>
+          <TextBox Name="Log" IsReadOnly="True" Background="Transparent" BorderThickness="0" Foreground="#BFD9D6" FontFamily="Cascadia Mono, Consolas"
                    FontSize="12" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="Prêt."/>
         </DockPanel></Border>
       </DockPanel>
     </Grid>
-  </Grid>
+  </Grid></Viewbox>
 </Window>
 "@
 
 $win = [Windows.Markup.XamlReader]::Parse($xaml)
+# Polices fournies avec l'appli (dossier polices, licence OFL). Absentes : Segoe UI, celle de Windows.
+$win.Resources['Titre'] = New-Object Windows.Media.FontFamily ([Uri]"$dir\polices\"), './#Jmb Titre, Segoe UI'
+$win.Resources['Texte'] = New-Object Windows.Media.FontFamily ([Uri]"$dir\polices\"), './#Jmb Texte, Segoe UI'
 # OnLoad : l'icône est lue puis le fichier relâché ; sinon il reste verrouillé et la mise à jour ne peut pas le remplacer.
 if (Test-Path "$dir\icone.ico") { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$dir\icone.ico", 'None', 'OnLoad') }
 $el = @{}
-foreach ($n in 'Maj', 'Version', 'Min', 'Close', 'Ring', 'Spinner', 'Score', 'ScoreLabel', 'Analyse', 'Lancer', 'ToutMaj', 'Status', 'Boost', 'BoostInfo', 'Cpu', 'Gpu', 'Ram', 'Disk',
-               'TJunk', 'TDrv', 'TDns', 'TVir', 'Demarrage', 'Desinstaller', 'GrosFichiers', 'Journal', 'Log', 'Turbo', 'AnnulerTurbo') { $el[$n] = $win.FindName($n) }
+foreach ($n in 'Maj', 'Version', 'Lien', 'Min', 'Close', 'AvBarre', 'Spinner', 'Score', 'ScoreLabel', 'Analyse', 'Lancer', 'ToutMaj', 'Status', 'Boost', 'BoostInfo', 'Cpu', 'Gpu', 'Ram', 'Disk',
+               'TJunk', 'TDrv', 'TDns', 'TVir', 'Demarrage', 'Desinstaller', 'GrosFichiers', 'Journal', 'Log', 'Turbo', 'AnnulerTurbo',
+               'VueSimple', 'VueAvancee', 'PAccueil', 'AccTitre', 'AccSous', 'Etapes', 'PListe', 'LisTitre', 'LisSous', 'PApres', 'ApTitre', 'ApNote',
+               'Gros', 'GrosTitre', 'GrosSous', 'GrosIcone', 'Barre', 'BarreFond', 'BarreTitre', 'BarreSous') { $el[$n] = $win.FindName($n) }
+foreach ($i in 0..2) { foreach ($n in '', 'Nom', 'Quoi', 'Gain', 'Liste') { $el["L$i$n"] = $win.FindName("L$i$n") } }
+foreach ($i in 0..1) { foreach ($n in '', 'Nom', 'Barre0', 'Val0', 'Barre1', 'Val1') { $el["A$i$n"] = $win.FindName("A$i$n") } }
 $cases = foreach ($g in $groupes) { foreach ($l in $g.L) { $win.FindName('opt_' + ($l -split '\|')[0]) } }
 $couleur = { param($hex) (New-Object Windows.Media.BrushConverter).ConvertFromString($hex) }
 
@@ -237,10 +330,7 @@ $script:proc = $null
 $timer = New-Object Windows.Threading.DispatcherTimer -Property @{ Interval = [TimeSpan]::FromMilliseconds(120) }
 $anim = New-Object Windows.Threading.DispatcherTimer -Property @{ Interval = [TimeSpan]::FromMilliseconds(15) }
 
-function Set-Ring([double]$pct) {
-    $long = ($pct / 100) * [math]::PI * (210 - 14) / 14  # longueur de l'arc, en épaisseurs de trait (unité de StrokeDashArray)
-    $el.Ring.StrokeDashArray = New-Object Windows.Media.DoubleCollection (, [double[]]@($long, 1000))
-}
+function Set-Ring([double]$pct) { $el.AvBarre.Width = 3.3 * $pct; Set-Avance $pct }  # avancement, sur les deux écrans
 $anim.Add_Tick({
     $script:affiche = [math]::Min($script:affiche + 1, $script:note)
     $el.Score.Text = $script:affiche; Set-Ring $script:affiche
@@ -260,7 +350,7 @@ function Start-Tache([string]$ids, [bool]$sim, [string]$sel = '') {
     # Une analyse qui vérifie pilotes ET logiciels remplit la liste de « Tout mettre à jour » ; une installation la rend périmée.
     $script:collecte = $sim -and 'pilotes' -in $etapes -and 'logiciels' -in $etapes; $script:installe = [bool]$sel
     if ($script:collecte) { $script:majListe.Clear() }
-    $el.Ring.Stroke = & $couleur '#4ADE80'; Set-Ring 0
+    $anim.Stop(); Set-Ring 0
     $psi = New-Object Diagnostics.ProcessStartInfo 'powershell.exe'
     $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\Nettoyage.ps1`" -Fenetre -Choix $ids" + $(if ($sim) { ' -Simulation' }) + $(if ($sel) { " -Selection `"$sel`"" })
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
@@ -276,7 +366,7 @@ function Start-Tache([string]$ids, [bool]$sim, [string]$sel = '') {
 
 function Update-TMaj {
     $n = $script:r.Drv + $script:r.Logi
-    $el.TDrv.Text = if ($n) { "$n à faire" } else { 'Tout est à jour' }; $el.TDrv.Foreground = & $couleur $(if ($n) { '#FBBF24' } else { '#4ADE80' })
+    $el.TDrv.Text = if ($n) { "$n à faire" } else { 'Tout est à jour' }; $el.TDrv.Foreground = & $couleur $(if ($n) { '#F4A05D' } else { '#8EE3B4' })
 }
 function Read-Ligne([string]$l) {
     if ($l -match '^##maj\|') {  # mise à jour proposée : genre|id|nom|octets
@@ -287,9 +377,9 @@ function Read-Ligne([string]$l) {
     elseif ($l -match '^(\d+) mise\(s\) à jour Windows') { $script:r.Drv = [int]$Matches[1]; Update-TMaj }
     elseif ($l -match '^(\d+) logiciel\(s\) à mettre à jour') { $script:r.Logi = [int]$Matches[1]; Update-TMaj }  # seulement ceux à version connue
     elseif ($l -match '^(Windows Update|Logiciels) : tout est à jour') { Update-TMaj }
-    elseif ($l -match 'ATTENTION : (\d+) menace') { $script:r.Vir = [int]$Matches[1]; $el.TVir.Text = $Matches[1]; $el.TVir.Foreground = & $couleur '#F87171' }
-    elseif ($l -match 'Aucune menace') { $el.TVir.Text = '0'; $el.TVir.Foreground = & $couleur '#4ADE80' }
-    elseif ($l -match '^Antivirus : ') { $el.TVir.Text = '?'; $el.TVir.Foreground = & $couleur '#FBBF24' }  # pas analysé (autre antivirus ou erreur)
+    elseif ($l -match 'ATTENTION : (\d+) menace') { $script:r.Vir = [int]$Matches[1]; $el.TVir.Text = $Matches[1]; $el.TVir.Foreground = & $couleur '#FF9A8A' }
+    elseif ($l -match 'Aucune menace') { $el.TVir.Text = '0'; $el.TVir.Foreground = & $couleur '#8EE3B4' }
+    elseif ($l -match '^Antivirus : ') { $el.TVir.Text = '?'; $el.TVir.Foreground = & $couleur '#F4A05D' }  # pas analysé (autre antivirus ou erreur)
     elseif ($l -match '^  Redémarrage en attente') { $script:r.Reboot = $true }
     elseif ($l -match '^  Disque .*PROBLÈME') { $script:r.Disque = $true }
     elseif ($l -match '^Test des DNS') { $script:dnsSuivant = $true }
@@ -310,6 +400,7 @@ $timer.Add_Tick({
             $script:poidsFait += [int]$poids[$ligne.Substring(2)]
             $pct = [math]::Min(99, [int](100 * $script:poidsFait / $script:poidsTotal))  # 100 % seulement quand le script est vraiment fini
             $el.Score.Text = "$pct%"; Set-Ring $pct
+            if ($ligne -eq '@@amd' -and $script:sim) { $el.BarreSous.Text = 'On cherche les mises à jour' }
         } else {
             Read-Ligne $ligne
             if ($ligne -notlike '##*') { $el.Log.AppendText("$ligne`n"); $nouveau = $true }  # ## = données pour l'appli, pas pour toi
@@ -325,20 +416,20 @@ $timer.Add_Tick({
         if (-not $script:finiA) { $script:finiA = Get-Date }
         if (((Get-Date) - $script:finiA).TotalSeconds -lt 2) { return }  # laisse le temps de lire les dernières lignes
     }
-    $timer.Stop(); $script:proc = $null; $script:lecture = $null; $script:finiA = $null
+    $timer.Stop(); $ok = $script:proc.ExitCode -eq 0; $script:proc = $null; $script:lecture = $null; $script:finiA = $null
     $el.Spinner.Visibility = 'Collapsed'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $true
     if ($script:collecte) {
         $script:majPret = $true
-        $el.ToutMaj.Content = if ($script:majListe.Count) { "TOUT METTRE À JOUR : $($script:r.Drv) WINDOWS/PILOTE(S), $($script:r.Logi) LOGICIEL(S)" } else { 'TOUT EST À JOUR' }
+        $el.ToutMaj.Content = if ($script:majListe.Count) { "Mettre à jour ($($script:majListe.Count))" } else { 'Tout est à jour' }
     }
-    if ($script:installe) { $script:majPret = $false; $el.ToutMaj.Content = 'TOUT METTRE À JOUR' }
+    if ($script:installe) { $script:majPret = $false; $el.ToutMaj.Content = 'Tout mettre à jour' }
     foreach ($x in $cases) { $x.IsEnabled = $true }
     # Note de santé : fichiers inutiles (seulement à l'analyse), mises à jour en retard, DNS pas optimal, menaces, disque malade, redémarrage en attente.
     $go = if ($script:sim) { $script:r.Go } else { 0 }
     $script:note = [int][math]::Max(0, 100 - [math]::Min(35, $go * 10) - [math]::Min(25, ($script:r.Drv + $script:r.Logi) * 2) - $(if ($script:r.DnsLent) { 10 } else { 0 }) - 30 * $script:r.Vir - $(if ($script:r.Disque) { 40 } else { 0 }) - $(if ($script:r.Reboot) { 5 } else { 0 }))
     $el.ScoreLabel.Text = if ($script:note -ge 90) { 'Excellent' } elseif ($script:note -ge 75) { 'Bon état' } elseif ($script:note -ge 50) { 'À optimiser' } else { 'À nettoyer vite' }
-    $el.Ring.Stroke = & $couleur $(if ($script:note -ge 75) { '#4ADE80' } elseif ($script:note -ge 50) { '#FBBF24' } else { '#F87171' })
-    $el.Status.Text = if ($script:sim) { 'Analyse terminée. Clique sur « Nettoyer et optimiser ».' } else { 'Terminé !' }
+    $el.Status.Text = if ($script:sim) { 'Analyse terminée. Appuie sur « Lancer ce qui est coché ».' } else { 'Terminé !' }
+    if ($script:suite) { $s = $script:suite; $script:suite = $null; & $s $ok; return }  # écran simple : étape suivante
     $script:affiche = 0; $anim.Start()
     if ($enBas) { $el.Log.ScrollToEnd() }
     if ($script:apres -eq 'choix') { $script:apres = $null; Show-ChoixMaj }  # « Tout mettre à jour » sans analyse avant : la liste est prête
@@ -349,18 +440,18 @@ $timer.Add_Tick({
 function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [switch]$Recherche) {
     $d = [Windows.Markup.XamlReader]::Parse(@'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="780" Height="660" WindowStartupLocation="CenterOwner"
-        Background="#0E1116" Foreground="#E6EDF3" FontFamily="Segoe UI" FontSize="14" ShowInTaskbar="False">
+        Background="#12343B" Foreground="#F3F8F6" FontFamily="{DynamicResource Texte}" FontSize="15" ShowInTaskbar="False">
   <DockPanel Margin="22">
-    <TextBlock Name="Titre" DockPanel.Dock="Top" FontSize="22" FontWeight="Bold"/>
-    <TextBlock Name="Info" DockPanel.Dock="Top" Foreground="#8B95A7" TextWrapping="Wrap" Margin="0,4,0,12"/>
-    <TextBox Name="Filtre" DockPanel.Dock="Top" Margin="0,0,0,12" Padding="10,7" Background="#161B22" Foreground="#E6EDF3" BorderBrush="#222A35" CaretBrush="#E6EDF3" ToolTip="Rechercher"/>
+    <TextBlock Name="Titre" DockPanel.Dock="Top" FontFamily="{DynamicResource Titre}" FontSize="28" FontWeight="SemiBold"/>
+    <TextBlock Name="Info" DockPanel.Dock="Top" Foreground="#A9C6C4" TextWrapping="Wrap" Margin="0,4,0,12"/>
+    <TextBox Name="Filtre" DockPanel.Dock="Top" Margin="0,0,0,12" Padding="10,7" Background="#0B2529" Foreground="#F3F8F6" BorderBrush="#25535C" CaretBrush="#F3F8F6" ToolTip="Rechercher"/>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
-      <Button Name="Ok" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Background="#4ADE80" Foreground="#0E1116" FontWeight="Bold" Margin="8,0,0,0"/>
+      <Button Name="Ok" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Background="#F5C945" Foreground="#0B2226" FontWeight="Bold" Margin="8,0,0,0"/>
       <Button Name="Annuler" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Content="Annuler" Margin="0"/>
       <Button Name="Tout" Style="{DynamicResource Btn}" Content="Tout cocher" Margin="0,0,8,0"/>
-      <Button Name="Max" Style="{DynamicResource Btn}" Content="Mode MAX" Foreground="#FBBF24" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="Coche aussi les lignes orange, sauf les applis à désinstaller"/>
+      <Button Name="Max" Style="{DynamicResource Btn}" Content="Mode MAX" Foreground="#F4A05D" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="Coche aussi les lignes orange, sauf les applis à désinstaller"/>
       <Button Name="Rien" Style="{DynamicResource Btn}" Content="Tout décocher" Margin="0,0,12,0"/>
-      <TextBlock Name="Total" Foreground="#8B95A7" VerticalAlignment="Center"/>
+      <TextBlock Name="Total" Foreground="#A9C6C4" VerticalAlignment="Center"/>
     </DockPanel>
     <Border Style="{DynamicResource Card}" Margin="0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="Liste"/></ScrollViewer></Border>
   </DockPanel>
@@ -370,7 +461,7 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
     foreach ($n in 'Titre', 'Info', 'Filtre', 'Ok', 'Annuler', 'Tout', 'Max', 'Rien', 'Total', 'Liste') { Set-Variable "c_$n" $d.FindName($n) -Scope Script }
     $c_Titre.Text = $titre; $c_Info.Text = $info; $c_Ok.Content = $bouton
     if (-not $Recherche) { $c_Filtre.Visibility = 'Collapsed' }
-    $gris = & $couleur '#8B95A7'
+    $gris = & $couleur '#A9C6C4'
     $niveaux = [bool]($items | Where-Object { $_.Niveau }); $groupe = ''  # Turbo : titres de groupe, texte vert ou orange
     if ($niveaux) { $c_Tout.Content = 'Cocher les verts'; $c_Max.Visibility = 'Visible' }
     foreach ($i in $items) {
@@ -379,7 +470,7 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
             [void]$c_Liste.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $groupe; FontSize = 16; FontWeight = 'SemiBold'; Margin = '0,14,0,4' }))
         }
         $sp = New-Object Windows.Controls.StackPanel
-        [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $i.Texte; TextWrapping = 'Wrap'; Foreground = $(& $couleur $(if ($i.Niveau -eq 'vert') { '#4ADE80' } elseif ($i.Niveau) { '#FBBF24' } else { '#C9D1DC' })) }))
+        [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $i.Texte; TextWrapping = 'Wrap'; Foreground = $(& $couleur $(if ($i.Niveau -eq 'vert') { '#8EE3B4' } elseif ($i.Niveau) { '#F4A05D' } else { '#DCE9E7' })) }))
         if ($i.Detail) { [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $i.Detail; TextWrapping = 'Wrap'; FontSize = 12; Foreground = $gris })) }
         $cb = New-Object Windows.Controls.CheckBox -Property @{ Content = $sp; IsChecked = [bool]$i.Coche; Tag = $i; Margin = '0,6' }
         $cb.SetResourceReference([Windows.FrameworkElement]::StyleProperty, 'Toggle')
@@ -405,19 +496,23 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
     $c_Rien.Add_Click({ foreach ($cb in $c_Liste.Children) { if ($cb.Tag) { $cb.IsChecked = $false } }; Update-Total })
     $c_Ok.Add_Click({ $script:dlg.DialogResult = $true })
     $c_Annuler.Add_Click({ $script:dlg.DialogResult = $false })
-    if ($d.ShowDialog()) { $c_Liste.Children | Where-Object IsChecked | ForEach-Object Tag }
+    $script:valide = [bool]$d.ShowDialog()
+    if ($script:valide) { $c_Liste.Children | Where-Object IsChecked | ForEach-Object Tag }
 }
 
 # --- Tout mettre à jour : tu coches ce que tu installes, avec le poids de chaque téléchargement.
-function Show-ChoixMaj {
-    if (-not $script:majListe.Count) { $el.Status.Text = 'Tout est à jour.'; return }
+function Get-ItemsMaj {
     $genres = @{ windows = 'Windows'; pilote = 'Pilote (point de restauration créé avant)'; gpu = 'Carte graphique : déconseillé, passe par AMD Adrenalin ou NVIDIA App'; logiciel = 'Logiciel'
                  inconnu = 'Logiciel à version inconnue : peut juste réinstaller la même version (souvent il se met à jour tout seul)' }
     $ordre = @{ windows = 0; pilote = 1; gpu = 2; logiciel = 3; inconnu = 4 }
-    $items = foreach ($m in $script:majListe | Sort-Object { $ordre[$_.Genre] }, Nom) {
+    foreach ($m in $script:majListe | Sort-Object { $ordre[$_.Genre] }, Nom) {
         [pscustomobject]@{ Texte = "$($m.Nom)   ·   $(Taille $m.Octets)"; Detail = $genres[$m.Genre]; Valeur = $m.Id; Coche = $m.Genre -notin 'gpu', 'inconnu'; Octets = $m.Octets }
     }
-    $choix = @(Show-Choix 'Choisis les mises à jour' 'Décoche ce que tu ne veux pas installer. Ferme les logiciels concernés avant (sinon leur mise à jour peut échouer).' $items 'METTRE À JOUR' -Recherche)
+}
+$infoMaj = 'Décoche ce que tu ne veux pas installer. Ferme les logiciels concernés avant (sinon leur mise à jour peut échouer).'
+function Show-ChoixMaj {
+    if (-not $script:majListe.Count) { $el.Status.Text = 'Tout est à jour.'; return }
+    $choix = @(Show-Choix 'Choisis les mises à jour' $infoMaj @(Get-ItemsMaj) 'METTRE À JOUR' -Recherche)
     if ($choix) { Start-Tache 'majpilotes,logiciels' $false (($choix | ForEach-Object Valeur) -join ',') }
 }
 
@@ -477,7 +572,7 @@ function Start-Desinstall {
     $s = $script:prog.UninstallString -replace '(?i)^msiexec(\.exe)?\s+/i', 'MsiExec.exe /X'  # MSI : /I ouvre « modifier », /X désinstalle
     if ($s -notmatch '^"' -and $s -match '^(.+?\.exe)(.*)$' -and (Test-Path -LiteralPath $Matches[1])) { $s = "`"$($Matches[1])`"$($Matches[2])" }  # chemin avec espaces sans guillemets
     $el.Status.Text = "Désinstallation de $($script:prog.DisplayName) : suis sa fenêtre. Les restes seront cherchés à la fin."
-    $el.Desinstaller.Content = 'Chercher les restes maintenant'
+    $el.Desinstaller.Content = 'Chercher les restes'
     try { Start-Process cmd.exe "/c `"$s`"" -WindowStyle Hidden } catch { $el.Status.Text = "Impossible de lancer le désinstalleur : $($_.Exception.Message)" }
     $desTimer.Start()
 }
@@ -581,7 +676,7 @@ function Find-Restes {
 }
 
 $el.Desinstaller.Add_Click({
-    if ($script:prog) { Find-Restes; return }  # bouton « Chercher les restes maintenant » pendant une désinstallation
+    if ($script:prog) { Find-Restes; return }  # bouton « Chercher les restes » pendant une désinstallation
     if ($script:proc -or $script:job) { $el.Status.Text = 'Attends la fin de ce qui est en cours.'; return }
     $items = foreach ($p in Get-Programmes) {
         $taille = if ($p.EstimatedSize) { Taille ([double]$p.EstimatedSize * 1KB) }
@@ -605,7 +700,7 @@ function Start-Turbo([string]$mode) {
     $anim.Stop(); $script:turboMode = $mode
     $script:proc = [Diagnostics.Process]::Start($psi); $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
     $el.Log.Clear(); $el.Spinner.Visibility = 'Visible'; $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $false
-    $el.Ring.Stroke = & $couleur '#4ADE80'; Set-Ring 0; $el.Score.Text = '0%'; $el.ScoreLabel.Text = 'Turbo'
+    Set-Ring 0; $el.Score.Text = '0%'; $el.ScoreLabel.Text = 'Turbo'
     $el.Status.Text = switch ($mode) { 'Scan' { 'Analyse complète du PC… (1 à 2 minutes, rien n''est changé)' } 'Appliquer' { 'Turbo en cours… ne ferme pas l''appli.' } default { 'Remise des réglages d''avant…' } }
     $turboTimer.Start()
 }
@@ -620,7 +715,8 @@ $turboTimer.Add_Tick({
     $turboTimer.Stop(); $rate = $script:proc.ExitCode -ne 0; $script:proc = $null
     $el.Spinner.Visibility = 'Collapsed'; $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $true
     Update-Turbo
-    if ($rate) { $el.Score.Text = '!'; $el.Status.Text = 'Le Turbo s''est arrêté sur une erreur : regarde l''activité à droite.'; return }
+    if ($script:suite) { $s = $script:suite; $script:suite = $null; & $s (-not $rate); return }  # écran simple : étape suivante
+    if ($rate) { $el.Score.Text = '!'; $el.Status.Text = 'Le Turbo s''est arrêté sur une erreur : regarde l''activité.'; return }
     Set-Ring 100; $el.Score.Text = 'OK'
     if ($script:turboMode -ne 'Scan') { $el.Status.Text = 'Terminé ! Redémarre ton PC pour que tout soit pris en compte.'; $el.Log.ScrollToEnd(); return }
     $scan = Import-Clixml "$dir\Turbo\scan.xml"
@@ -638,6 +734,219 @@ $el.Turbo.Add_Click({ Start-Turbo 'Scan' })
 $el.AnnulerTurbo.Add_Click({
     if ([Windows.MessageBox]::Show($win, "Remettre tous les réglages d'avant le Turbo ?`n`nLes protections rallumées restent actives.", 'Jmb Optimizer', 'YesNo', 'Question') -eq 'Yes') { Start-Turbo 'Annuler' }
 })
+
+# ================= ÉCRAN SIMPLE =================
+# Un seul gros bouton jaune par écran, toujours au même endroit. Parcours : regarder > montrer > régler > redémarrer > comparer.
+# Il ne propose que ce qui est sans risque (lignes vertes du Turbo) ; la corbeille, les cookies et le reste sont dans les options avancées.
+$rapide = 'temp,navig,crash,minia,logs,amd'
+$icones = @{ fleche = 'M10,38 L64,38 M42,14 L66,38 L42,62'; redemarrer = 'M60,24 A27,27 0 1 0 65,38 M62,6 L62,25 L43,25'; coche = 'M12,40 L30,58 L64,20' }
+$script:suite = $null; $script:plage = $null; $script:avance = 0
+function Nb([int]$n, [string]$un, [string]$plusieurs) { if ($n -gt 1) { "$n $plusieurs" } else { "$n $un" } }
+function Show-Page([string]$p) { foreach ($n in 'PAccueil', 'PListe', 'PApres') { $el[$n].Visibility = if ($n -eq $p) { 'Visible' } else { 'Collapsed' } } }
+function Set-Lien([string]$texte, $action) { $el.Lien.Content = $texte; $el.Lien.Visibility = if ($texte) { 'Visible' } else { 'Collapsed' }; $script:lienAction = $action }
+function Set-Gros([string]$titre, [string]$sous, [string]$icone, $action) {
+    $script:plage = $null; $script:grosAction = $action
+    $el.GrosTitre.Text = $titre; $el.GrosSous.Text = $sous; $el.GrosIcone.Data = [Windows.Media.Geometry]::Parse($icones[$icone])
+    $el.Barre.Visibility = 'Collapsed'; $el.Gros.IsEnabled = $true; $el.Gros.Visibility = 'Visible'; [void]$el.Gros.Focus()
+}
+function Set-Barre([string]$sous) {
+    $script:avance = 0; $el.BarreTitre.Text = '0 %'; $el.BarreFond.Width = 32; $el.BarreSous.Text = $sous
+    $el.Gros.Visibility = 'Collapsed'; $el.Barre.Visibility = 'Visible'; Set-Lien ''
+}
+# $script:plage : part de la barre occupée par l'étape en cours (0 à 60 %, puis 60 à 100 %...). Elle ne recule jamais.
+function Set-Avance([double]$pct) {
+    if (-not $script:plage) { return }
+    $p = [int]($script:plage[0] + ($script:plage[1] - $script:plage[0]) * $pct / 100)
+    if ($p -lt $script:avance) { return }
+    $script:avance = $p; $el.BarreTitre.Text = "$p %"; $el.BarreFond.Width = [math]::Max(32, 11.76 * $p)
+}
+function Show-Accueil([string]$titre = "Ton PC est lent ?`nAppuie sur le bouton jaune.", [string]$sous = '') {
+    Show-Page 'PAccueil'; $el.AccTitre.Text = $titre; $el.AccSous.Text = $sous
+    $el.AccSous.Visibility = if ($sous) { 'Visible' } else { 'Collapsed' }; $el.Etapes.Visibility = if ($sous) { 'Collapsed' } else { 'Visible' }
+    Set-Lien 'Options avancées' { Show-Avancees }
+    Set-Gros 'Accélérer mon PC' "L'appli te demande avant de changer quoi que ce soit" 'fleche' { Start-Examen }
+}
+function Show-Avancees {
+    $el.VueSimple.Visibility = 'Collapsed'; $el.VueAvancee.Visibility = 'Visible'
+    Set-Lien 'Retour' {
+        if ($script:proc -or $script:job -or $script:prog) { $el.Status.Text = 'Attends la fin de ce qui est en cours.'; return }
+        $el.VueAvancee.Visibility = 'Collapsed'; $el.VueSimple.Visibility = 'Visible'; Show-Accueil
+    }
+}
+
+# 1. Regarder : rien ne change.
+function Start-Examen {
+    Show-Page 'PAccueil'; $el.AccTitre.Text = "Attends 2 minutes,`non regarde ton PC."; $el.AccSous.Visibility = 'Collapsed'; $el.Etapes.Visibility = 'Visible'
+    Set-Barre 'On cherche les fichiers inutiles'; $script:plage = 0, 60
+    $script:suite = { param($ok)
+        $script:netOk = $ok; $script:plage = 60, 100; $el.BarreSous.Text = "On regarde ce qui s'ouvre tout seul"
+        $script:suite = { param($ok) Show-Trouve $ok }
+        Start-Turbo 'Scan'
+    }
+    Start-Tache "$rapide,pilotes,logiciels" $true
+}
+
+# 2. Montrer : trois lignes au plus, déjà cochées. « Voir la liste » montre le détail et permet de décocher.
+function Show-Trouve([bool]$turboOk) {
+    $scan = if ($turboOk) { Import-Clixml "$dir\Turbo\scan.xml" }
+    $script:verts = @($scan.Items | Where-Object { $_ -and $_.Niveau -eq 'vert' -and $_.Cat -ne 'appli' })
+    $script:majs = @(Get-ItemsMaj)
+    $script:choses = @()
+    if (Get-Coches 'verts') {
+        $script:choses += @{ Id = 'prog'; Poids = 10; Fait = 'On coupe ce qui ne sert à rien'
+            Liste = { Select-Liste 'verts' 'Ce qui sera coupé ou réglé' 'Décoche ce que tu veux garder. Tout peut être remis ensuite.' } }
+    }
+    if ($script:netOk -and $script:r.Go -ge 0.05) {
+        $script:choses += @{ Id = 'fichiers'; Poids = 15; Fait = 'On supprime les fichiers inutiles'; Nom = 'Des fichiers inutiles prennent de la place'; Gain = '{0:N1} Go à libérer' -f $script:r.Go
+            Quoi = 'Fichiers temporaires et caches. Tes photos, tes documents et tes jeux restent là.' }
+    }
+    if (Get-Coches 'majs') {
+        $script:choses += @{ Id = 'maj'; Poids = 75; Fait = 'On installe les mises à jour, ça peut être long'; Quoi = "C'est le plus long. Ferme tes logiciels avant."
+            Liste = { Select-Liste 'majs' 'Mises à jour' $infoMaj } }
+    }
+    if (-not $script:choses) {
+        if (-not $turboOk -and -not $script:netOk) {
+            Show-Accueil "L'analyse n'a pas marché." "Redémarre ton PC et réessaie. Le détail est dans les options avancées, bouton « Voir le journal »."
+            $el.GrosTitre.Text = 'Réessayer'; return
+        }
+        Show-Accueil 'Ton PC est déjà au top.' 'Rien à couper, rien à nettoyer, tout est à jour.'
+        Set-Gros "C'est bon, fermer" 'Tu peux jouer' 'coche' { $win.Close() }; return
+    }
+    foreach ($i in 0..2) {
+        $c = $script:choses[$i]; $l = $el["L$i"]
+        $l.Visibility = if ($c) { 'Visible' } else { 'Collapsed' }; if (-not $c) { continue }
+        $c.L = $i; $l.Tag = $null; $l.IsChecked = $true; $l.IsHitTestVisible = $l.Focusable = $true
+        $el["L${i}Liste"].Visibility = if ($c.Liste) { 'Visible' } else { 'Collapsed' }
+    }
+    Show-Page 'PListe'; Set-Lien 'Retour' { Show-Accueil }
+    $n = $script:choses.Count
+    $el.LisTitre.Text = if ($n -gt 1) { "$n choses ralentissent ton PC" } else { '1 chose ralentit ton PC' }
+    $el.LisSous.Text = "Appuie sur le bouton jaune pour $(if ($n -gt 1) { 'tout régler' } else { 'la régler' }). Décoche une ligne si tu n'en veux pas."
+    Set-Gros '' '' 'fleche' { Start-Regler }; Update-Choses
+}
+function Update-Choses {
+    foreach ($c in $script:choses) {
+        if ($c.Id -eq 'prog') {
+            $v = @(Get-Coches 'verts'); $d = @($v | Where-Object Cat -eq 'demarrage'); $a = $v.Count - $d.Count
+            $ram = ($d | Measure-Object Ram -Sum).Sum
+            $c.Gain = if ($ram -ge 50MB) { "$(Taille $ram) de mémoire" } else { '' }
+            if ($d) {
+                $c.Nom = Nb $d.Count "programme s'ouvre pour rien" "programmes s'ouvrent pour rien"
+                $c.Quoi = (($d | Select-Object -First 3 | ForEach-Object Texte) -join ', ') + $(if ($d.Count -gt 3) { '… ' } else { '. ' }) + $(if ($a) { "Et $(Nb $a 'réglage' 'réglages') de Windows." } else { 'Tu pourras les ouvrir toi-même.' })
+            } else { $c.Nom = Nb $a 'réglage ralentit Windows' 'réglages ralentissent Windows'; $c.Quoi = 'Publicités, widgets, envoi de données…' }
+        }
+        if ($c.Id -eq 'maj') {
+            $v = @(Get-Coches 'majs'); $o = ($v | Measure-Object Octets -Sum).Sum
+            $c.Nom = Nb $v.Count 'mise à jour attend' 'mises à jour attendent'; $c.Gain = if ($o) { "$(Taille $o) à télécharger" } else { '' }
+        }
+        $i = $c.L; $el["L${i}Nom"].Text = $c.Nom; $el["L${i}Quoi"].Text = $c.Quoi; $el["L${i}Gain"].Text = $c.Gain
+    }
+    $n = @($script:choses | Where-Object { $el["L$($_.L)"].IsChecked }).Count
+    $el.Gros.IsEnabled = $n -gt 0
+    $el.GrosTitre.Text = if (-not $n) { 'Coche une ligne' } elseif ($n -eq $script:choses.Count) { if ($n -gt 1) { 'Tout régler' } else { 'Régler ça' } } elseif ($n -gt 1) { "Régler ces $n choses" } else { 'Régler cette chose' }
+    $el.GrosSous.Text = if ($n) { 'Laisse ton PC allumé pendant ce temps' } else { '' }
+}
+# Détail d'une ligne : $nom = 'verts' ou 'majs'. Annuler la fenêtre ne change rien ; tout décocher décoche la ligne.
+function Get-Coches([string]$nom) { (Get-Variable $nom -Scope Script).Value | Where-Object { $_.Coche } }
+function Select-Liste([string]$nom, [string]$titre, [string]$info) {
+    $tous = @((Get-Variable $nom -Scope Script).Value)
+    $choix = @(Show-Choix $titre $info $tous 'VALIDER' -Recherche)
+    if (-not $script:valide) { return }
+    $id = if ($nom -eq 'verts') { 'prog' } else { 'maj' }
+    if ($choix) { foreach ($x in $tous) { $x.Coche = $choix -contains $x } }
+    foreach ($c in $script:choses) { if ($c.Id -eq $id) { $el["L$($c.L)"].IsChecked = [bool]$choix } }
+    Update-Choses
+}
+
+# 3. Régler : une chose après l'autre, chaque ligne montre où ça en est.
+function Start-Regler {
+    $script:file3 = New-Object Collections.Queue; $script:faites = @(); $script:ratees = 0
+    $total = 0; foreach ($c in $script:choses) { if ($el["L$($c.L)"].IsChecked) { $script:file3.Enqueue($c); $total += $c.Poids } else { $el["L$($c.L)"].Visibility = 'Collapsed' } }
+    if (-not $total) { return }
+    $fait = 0
+    foreach ($c in $script:file3) {
+        $i = $c.L; $c.Plage = @((100 * $fait / $total), (100 * ($fait + $c.Poids) / $total)); $fait += $c.Poids
+        $el["L$i"].IsChecked = $false; $el["L$i"].IsHitTestVisible = $el["L$i"].Focusable = $false
+        $el["L${i}Liste"].Visibility = 'Collapsed'; $el["L${i}Gain"].Text = 'Après'
+    }
+    $el.LisTitre.Text = "On s'en occupe"; $el.LisSous.Text = "Tu n'as rien à faire. Laisse ton PC allumé."
+    Set-Barre ''; Start-Chose
+}
+function Start-Chose {
+    if (-not $script:file3.Count) { Show-Fini; return }
+    $script:chose = $c = $script:file3.Dequeue(); $i = $c.L
+    $el["L$i"].Tag = 'ici'; $el["L${i}Gain"].Text = 'En cours'; $el.BarreSous.Text = $c.Fait; $script:plage = $c.Plage
+    $script:suite = { param($ok)
+        $i = $script:chose.L; $el["L$i"].Tag = if ($ok) { $null } else { 'rate' }; $el["L$i"].IsChecked = $ok; $el["L${i}Gain"].Text = if ($ok) { 'Fait' } else { 'Pas pu' }
+        if ($ok) { $script:faites += $script:chose.Id } else { $script:ratees++ }
+        Start-Chose
+    }
+    switch ($c.Id) {
+        'prog'     { Get-Coches 'verts' | Export-Clixml "$dir\Turbo\choix.xml" -Depth 6 -Encoding UTF8; Start-Turbo 'Appliquer' }
+        'fichiers' { Start-Tache $rapide $false }
+        'maj'      { Start-Tache 'majpilotes,logiciels' $false ((Get-Coches 'majs' | ForEach-Object Valeur) -join ',') }
+    }
+}
+function Start-Redemarrage { shutdown.exe /r /t 0 }  # sans /f : un logiciel avec un travail non enregistré peut encore l'arrêter
+function Show-Fini {
+    $redemarrer = 'prog' -in $script:faites -or 'maj' -in $script:faites
+    $el.LisTitre.Text = if (-not $script:faites) { "Ça n'a pas marché" } elseif ($redemarrer) { "C'est fait, redémarre ton PC" } else { "C'est fait" }
+    $el.LisSous.Text = if ($script:ratees) { 'Une partie a raté : redémarre et recommence. Le détail est dans les options avancées, bouton « Voir le journal ».' }
+                       elseif ('prog' -in $script:faites) { "Rouvre l'appli après le redémarrage : tu verras la différence." } else { 'Tout est réglé.' }
+    if ($redemarrer) {
+        Set-Lien 'Redémarrer plus tard' { Show-Accueil }
+        Set-Gros 'Redémarrer mon PC' "Enregistre d'abord ce que tu as d'ouvert" 'redemarrer' { Start-Redemarrage }
+    } else { Set-Lien 'Retour' { Show-Accueil }; Set-Gros "C'est bon, fermer" 'Tu peux jouer' 'coche' { $win.Close() } }
+}
+
+# 4. Comparer : au premier lancement après le redémarrage. Turbo\vu.txt retient le Turbo déjà montré.
+function Get-TurboAVoir {
+    if (-not (Test-Path "$dir\Turbo\etat.xml")) { return }
+    $d = [datetime](Import-Clixml "$dir\Turbo\etat.xml").Date
+    if ((Get-CimInstance Win32_OperatingSystem).LastBootUpTime -gt $d -and "$(Get-Content "$dir\Turbo\vu.txt" -ErrorAction SilentlyContinue)" -ne "$($d.Ticks)") { $d }
+}
+function Start-Comparer($date) {
+    Show-Page 'PAccueil'; $el.AccTitre.Text = "Attends un instant,`non compare avec avant."; $el.Etapes.Visibility = 'Hidden'
+    Set-Barre 'On mesure ton PC'; $script:plage = 0, 100; $script:dateTurbo = $date
+    $script:suite = { param($ok) if ($ok) { Show-Apres (Import-Clixml "$dir\Turbo\mesure.xml") } else { Show-Accueil } }
+    Start-Turbo 'Mesure'
+}
+function Show-Apres($x) {
+    Set-Content "$dir\Turbo\vu.txt" "$($script:dateTurbo.Ticks)"
+    $a = $x.Avant; $m = $x.Mesure; $paires = @()
+    if ($a.Boot -and $m.Boot -and $m.BootDate -gt $script:dateTurbo) { $paires += , @('Temps pour démarrer', $a.Boot, $m.Boot, { param($v) '{0:N0} s' -f $v }) }
+    $paires += , @('Mémoire prise', $a.Ram, $m.Ram, { param($v) Taille $v })
+    $paires += , @('Programmes et services actifs', $a.Processus, $m.Processus, { param($v) "$v" })
+    foreach ($i in 0..1) {
+        $p = $paires[$i]; $max = [math]::Max(1, [math]::Max($p[1], $p[2]))
+        $el["A${i}Nom"].Text = $p[0]
+        foreach ($k in 0, 1) { $v = $p[$k + 1]; $el["A${i}Val$k"].Text = & $p[3] $v; $el["A${i}Barre$k"].Width = [math]::Max(250, 560 * $v / $max) }
+    }
+    $s = if ($a.Boot -and $paires[0][0] -like 'Temps*') { [int]$a.Boot - [int]$m.Boot } else { 0 }
+    $el.ApTitre.Text = if ($s -ge 1) { "Ton PC démarre $(Nb $s 'seconde' 'secondes') plus vite" }
+                       elseif ($a.Ram - $m.Ram -ge 100MB) { "$(Taille ($a.Ram - $m.Ram)) de mémoire en plus pour tes jeux" }
+                       elseif ($a.Processus -gt $m.Processus) { "$(Nb ($a.Processus - $m.Processus) 'programme' 'programmes') de moins en fond" } else { 'Ton PC est réglé' }
+    $el.ApNote.Text = if ($el.ApTitre.Text -eq 'Ton PC est réglé') { 'Pas de vraie différence mesurée : ton PC était déjà en bon état.' } else { 'Refais-le une fois par mois, ou quand ton PC redevient lent.' }
+    Show-Page 'PApres'
+    Set-Lien 'Remettre mes programmes comme avant' {
+        if ([Windows.MessageBox]::Show($win, "Remettre tous les réglages d'avant le Turbo ?`n`nLes protections rallumées restent actives.", 'Jmb Optimizer', 'YesNo', 'Question') -ne 'Yes') { return }
+        Show-Page 'PAccueil'; $el.AccTitre.Text = "Attends un instant,`non remet tout comme avant."; $el.Etapes.Visibility = 'Hidden'; Set-Barre 'On remet tes réglages'; $script:plage = 0, 100
+        $script:suite = { param($ok)
+            if (-not $ok) { Show-Accueil "Ça n'a pas marché." 'Réessaie avec « Annuler le Turbo » dans les options avancées.'; return }
+            Show-Accueil "C'est remis comme avant.`nRedémarre ton PC." 'Les réglages reviennent après le redémarrage.'
+            Set-Gros 'Redémarrer mon PC' "Enregistre d'abord ce que tu as d'ouvert" 'redemarrer' { Start-Redemarrage }
+        }
+        Start-Turbo 'Annuler'
+    }
+    Set-Gros "C'est bon, fermer" 'Ton PC est prêt, tu peux jouer' 'coche' { $win.Close() }
+}
+$el.Gros.Add_Click({ if (-not $script:proc) { & $script:grosAction } })
+$el.Lien.Add_Click({ & $script:lienAction })
+foreach ($i in 0..2) { $el["L$i"].Add_Click({ Update-Choses }) }
+$el.L0Liste.Add_Click({ & $script:choses[0].Liste }); $el.L1Liste.Add_Click({ & $script:choses[1].Liste }); $el.L2Liste.Add_Click({ & $script:choses[2].Liste })
+Show-Accueil
+$aVoir = Get-TurboAVoir
+if ($aVoir) { Start-Comparer $aVoir }
 
 # --- Boutons
 $el.Analyse.Add_Click({ Start-Tache $analyse $true })
@@ -682,9 +991,20 @@ $majTimer.Add_Tick({
     } catch {}
 })
 $majTimer.Start()
+# Copie seulement les fichiers qui changent : les polices ouvertes par l'appli sont verrouillées (nouvelle police = nouveau nom de fichier).
+function Copy-Nouveau([string]$de, [string]$vers) {
+    $de = (Get-Item -LiteralPath $de).FullName
+    foreach ($f in Get-ChildItem -LiteralPath $de -Recurse -File) {
+        $cible = Join-Path $vers $f.FullName.Substring($de.Length).TrimStart('\')
+        if ((Test-Path -LiteralPath $cible) -and (Get-FileHash -LiteralPath $cible).Hash -eq (Get-FileHash -LiteralPath $f.FullName).Hash) { continue }
+        $null = New-Item (Split-Path $cible) -ItemType Directory -Force
+        Copy-Item -LiteralPath $f.FullName $cible -Force -ErrorAction Stop
+    }
+}
 $el.Maj.Add_Click({
     if ($script:proc) { $el.Status.Text = 'Attends la fin du nettoyage avant de mettre à jour.'; return }
-    $el.Maj.IsEnabled = $false; $el.Status.Text = 'Téléchargement de la mise à jour…'
+    $el.Maj.IsEnabled = $false; $el.Status.Text = $el.Maj.Content = 'Téléchargement de la mise à jour…'
+    $win.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)  # affiche le texte avant de télécharger
     $tmp = Join-Path $env:TEMP "jmb-maj-$([guid]::NewGuid().ToString('N'))"  # nom imprévisible : personne ne peut préparer un piège à cet endroit
     try {
         if ("$script:zipUrl" -notlike "https://github.com/$depot/releases/download/*") { throw 'adresse de téléchargement inattendue' }
@@ -694,14 +1014,15 @@ $el.Maj.Add_Click({
         Expand-Archive "$tmp.zip" $tmp -Force -ErrorAction Stop
         if (-not (Test-Path "$tmp\Interface.ps1")) { throw 'zip incomplet' }  # zip cassé : on ne touche à rien
         Get-ChildItem $tmp -Recurse -File | Unblock-File
-        Copy-Item "$tmp\*" $dir -Recurse -Force -ErrorAction Stop  # journal.txt n'est pas dans le zip : il est gardé
+        Copy-Nouveau $tmp $dir  # journal.txt n'est pas dans le zip : il est gardé
         Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\Interface.ps1`""
         $win.Close()
     } catch {
-        $el.Status.Text = "Mise à jour impossible ($($_.Exception.Message)). Réessaie plus tard."; $el.Maj.IsEnabled = $true
+        $el.Status.Text = "Mise à jour impossible ($($_.Exception.Message)). Réessaie plus tard."; $el.Maj.IsEnabled = $true; $el.Maj.Content = 'Mise à jour'
+        [void][Windows.MessageBox]::Show($win, $el.Status.Text, 'Jmb Optimizer', 'OK', 'Warning')
     } finally { Remove-Item "$tmp.zip", $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 })
 
-$win.Add_Closing({ if ($script:proc) { $_.Cancel = $true; $el.Status.Text = 'Attends la fin avant de fermer (sinon le nettoyage serait coupé).' } })
+$win.Add_Closing({ if ($script:proc) { $_.Cancel = $true; $el.Status.Text = $el.BarreSous.Text = 'Attends la fin avant de fermer, sinon le travail serait coupé' } })
 
 [void]$win.ShowDialog()
