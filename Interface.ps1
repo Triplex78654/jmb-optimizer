@@ -57,7 +57,7 @@ $compare = foreach ($i in 0..1) { @"
 "@ }
 # Tout est dessiné en 1240 x 800 puis réduit d'un bloc si l'écran est plus petit : aucun texte coupé.
 $zone = [Windows.SystemParameters]::WorkArea
-$echelle = [math]::Min(1, [math]::Min($zone.Width / 1240, $zone.Height / 800))
+$echelle = [math]::Min([double]1, [math]::Min([double]$zone.Width / 1240, [double]$zone.Height / 800))  # [double] : sinon PowerShell arrondit à l'entier
 
 $xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -291,8 +291,8 @@ $($cartes[2..4] -join "`n")
 
 $win = [Windows.Markup.XamlReader]::Parse($xaml)
 # Polices fournies avec l'appli (dossier polices, licence OFL). Absentes : Segoe UI, celle de Windows.
-$win.Resources['Titre'] = New-Object Windows.Media.FontFamily ([Uri]"$dir\polices\"), './#Jmb Titre, Segoe UI'
-$win.Resources['Texte'] = New-Object Windows.Media.FontFamily ([Uri]"$dir\polices\"), './#Jmb Texte, Segoe UI'
+$win.Resources.Add('Titre', [Windows.Media.FontFamily]::new([Uri]"$dir\polices\", './#Jmb Titre, Segoe UI'))
+$win.Resources.Add('Texte', [Windows.Media.FontFamily]::new([Uri]"$dir\polices\", './#Jmb Texte, Segoe UI'))
 # OnLoad : l'icône est lue puis le fichier relâché ; sinon il reste verrouillé et la mise à jour ne peut pas le remplacer.
 if (Test-Path "$dir\icone.ico") { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$dir\icone.ico", 'None', 'OnLoad') }
 $el = @{}
@@ -315,7 +315,7 @@ $el.Disk.Text = 'Disque C : {0:N0} Go libres sur {1:N0} Go' -f ($c.SizeRemaining
 # --- Mode Boost : mode d'alimentation « Performances optimales » (ou « Haute performance »), sinon « Utilisation normale ».
 $plans = powercfg /list
 $normal = '381b4222-f694-41f0-9685-ff5bb260df2e'
-$boostGuid = ($plans | Select-String '([0-9a-f-]{36})\s+\((Performances optimales|Ultimate Performance)\)' | Select-Object -First 1).Matches.Groups[1].Value
+$boostGuid = if ("$plans" -match '([0-9a-f-]{36})\s+\((Performances optimales|Ultimate Performance)\)') { $Matches[1] }
 if (-not $boostGuid) { $boostGuid = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c' }  # Haute performance, présent partout
 function Update-Boost {
     $actif = (powercfg /getactivescheme) -replace '.*\(([^)]+)\).*', '$1'
@@ -758,7 +758,7 @@ function Set-Avance([double]$pct) {
     if (-not $script:plage) { return }
     $p = [int]($script:plage[0] + ($script:plage[1] - $script:plage[0]) * $pct / 100)
     if ($p -lt $script:avance) { return }
-    $script:avance = $p; $el.BarreTitre.Text = "$p %"; $el.BarreFond.Width = [math]::Max(32, 11.76 * $p)
+    $script:avance = $p; $el.BarreTitre.Text = "$p %"; $el.BarreFond.Width = [math]::Max([double]32, 11.76 * $p)
 }
 function Show-Accueil([string]$titre = "Ton PC est lent ?`nAppuie sur le bouton jaune.", [string]$sous = '') {
     Show-Page 'PAccueil'; $el.AccTitre.Text = $titre; $el.AccSous.Text = $sous
@@ -833,7 +833,7 @@ function Update-Choses {
             if ($d) {
                 $c.Nom = Nb $d.Count "programme s'ouvre pour rien" "programmes s'ouvrent pour rien"
                 $c.Quoi = (($d | Select-Object -First 3 | ForEach-Object Texte) -join ', ') + $(if ($d.Count -gt 3) { '… ' } else { '. ' }) + $(if ($a) { "Et $(Nb $a 'réglage' 'réglages') de Windows." } else { 'Tu pourras les ouvrir toi-même.' })
-            } else { $c.Nom = Nb $a 'réglage ralentit Windows' 'réglages ralentissent Windows'; $c.Quoi = 'Publicités, widgets, envoi de données…' }
+            } else { $c.Nom = Nb $a 'réglage de Windows à corriger' 'réglages de Windows à corriger'; $c.Quoi = (($v | Select-Object -First 3 | ForEach-Object Texte) -join ', ') + $(if ($a -gt 3) { '…' }) }
         }
         if ($c.Id -eq 'maj') {
             $v = @(Get-Coches 'majs'); $o = ($v | Measure-Object Octets -Sum).Sum
@@ -918,9 +918,9 @@ function Show-Apres($x) {
     $paires += , @('Mémoire prise', $a.Ram, $m.Ram, { param($v) Taille $v })
     $paires += , @('Programmes et services actifs', $a.Processus, $m.Processus, { param($v) "$v" })
     foreach ($i in 0..1) {
-        $p = $paires[$i]; $max = [math]::Max(1, [math]::Max($p[1], $p[2]))
+        $p = $paires[$i]; $max = [math]::Max([double]1, [math]::Max([double]$p[1], [double]$p[2]))
         $el["A${i}Nom"].Text = $p[0]
-        foreach ($k in 0, 1) { $v = $p[$k + 1]; $el["A${i}Val$k"].Text = & $p[3] $v; $el["A${i}Barre$k"].Width = [math]::Max(250, 560 * $v / $max) }
+        foreach ($k in 0, 1) { $v = $p[$k + 1]; $el["A${i}Val$k"].Text = & $p[3] $v; $el["A${i}Barre$k"].Width = [math]::Max([double]250, 560 * $v / $max) }
     }
     $s = if ($a.Boot -and $paires[0][0] -like 'Temps*') { [int]$a.Boot - [int]$m.Boot } else { 0 }
     $el.ApTitre.Text = if ($s -ge 1) { "Ton PC démarre $(Nb $s 'seconde' 'secondes') plus vite" }
