@@ -388,7 +388,42 @@ function Get-Avant($a) {
         default { @{} }
     }
 }
+# Dernier contrôle avant d'agir : choix.xml ou etat.xml modifié par un autre programme ne peut servir qu'à ce que le Turbo sait faire,
+# et jamais à couper une protection. $retour = on annule.
+function Assert-Action($a, $avant, [bool]$retour) {
+    $ok = switch ("$($a.T)") {
+        'reg' {
+            $p = "$($a.P)"
+            if ($p -match '[\\/]\.\.?([\\/]|$)') { $false }
+            elseif ($p -eq 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System') { $a.N -eq 'EnableLUA' -and "$($a.V)" -eq '1' -and -not $retour }
+            else {
+                $permis = @(
+                    '^HK(CU|LM):\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\(Run|Run32|StartupFolder)$', '^HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\[^\\]+\\[^\\]+$'
+                    '^HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\(ContentDeliveryManager|AdvertisingInfo|GameDVR|Themes\\Personalize|Explorer\\Advanced)$', '^HKCU:\\(System\\GameConfigStore|Software\\Microsoft\\GameBar|Control Panel\\Desktop\\WindowMetrics)$'
+                )
+                $politiques = @{ 'Windows\DataCollection' = 'AllowTelemetry'; 'Dsh' = 'AllowNewsAndInterests'; 'Edge' = 'StartupBoostEnabled', 'BackgroundModeEnabled'; 'Windows\DeliveryOptimization' = 'DODownloadMode'; 'Windows\AppPrivacy' = 'LetAppsRunInBackground' }
+                [bool]($permis | Where-Object { $p -match $_ }) -or ($p -like 'HKLM:\SOFTWARE\Policies\Microsoft\*' -and $a.N -in @($politiques[$p.Substring(34)]))
+            }
+        }
+        'service' {
+            $mode = if ($retour) { $avant.Mode } else { $a.M }
+            "$($a.S)" -match '^[\w .()$-]+$' -and $mode -in 'auto', 'delayed-auto', 'demand', 'disabled' -and
+            ($retour -or ($a.S -notmatch '^(WinDefend|WdNisSvc|MDCoreSvc|Sense|SecurityHealthService|wscsvc|mpssvc|BFE|wuauserv|UsoSvc|BITS|CryptSvc|TrustedInstaller|EventLog|RpcSs|Audiosrv|Dhcp|Dnscache)$' -and (Get-Tri "$($a.S)").N -ne 'rouge'))
+        }
+        'tache' { $retour -or ($a.P -notmatch '^\\Microsoft\\Windows\\(Windows Defender|WindowsUpdate|UpdateOrchestrator)\\' -and (Get-Tri "$($a.N)").N -ne 'rouge') }
+        'mp' {
+            if ($retour) { $a.N -in 'ScanAvgCPULoadFactor', 'ScanOnlyIfIdleEnabled', 'EnableLowCpuPriority' }
+            else { "$($a.N)=$($a.V)" -in 'DisableRealtimeMonitoring=False', 'DisableBehaviorMonitoring=False', 'DisableIOAVProtection=False', 'DisableScriptScanning=False', 'PUAProtection=1', 'MAPSReporting=2', 'ScanAvgCPULoadFactor=25', 'ScanOnlyIfIdleEnabled=True', 'EnableLowCpuPriority=True' }
+        }
+        'exclusion' { -not $retour -and $a.N -in 'ExclusionPath', 'ExclusionExtension', 'ExclusionProcess' }
+        'parefeu' { -not $retour -and $a.N -in 'Domain', 'Private', 'Public' }
+        'appx' { -not $retour -or ("$($a.Lieu)" -match '^[A-Za-z]:\\(Program Files\\WindowsApps|Windows\\SystemApps)\\[^\\]+$') }
+        default { $false }
+    }
+    if (-not $ok) { throw 'refusé par sécurité : réglage inattendu' }
+}
 function Invoke-Action($a) {
+    Assert-Action $a $null $false
     switch ($a.T) {
         'reg' { Write-Reg $a.P $a.N $a.V $a.Type }
         'service' { Set-ServiceMode $a.S $a.M }
@@ -404,6 +439,7 @@ function Invoke-Action($a) {
     }
 }
 function Undo-Action($a, $avant) {
+    Assert-Action $a $avant $true
     switch ($a.T) {
         'reg' { if ($avant.Existe) { Write-Reg $a.P $a.N $avant.Valeur $avant.Type } else { Remove-Reg $a.P $a.N } }
         'service' { Set-ServiceMode $a.S $avant.Mode }

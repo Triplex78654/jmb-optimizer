@@ -6,6 +6,7 @@ function Verifie($ok, $quoi) { if (-not $ok) { throw "ÉCHEC : $quoi" }; "ok : $
 function Lance($mode) { $o = @(powershell -NoProfile -ExecutionPolicy Bypass -File $turbo -Mode $mode); $script:code = $LASTEXITCODE; $script:sortie = $o -join "`n"; $script:sortie }
 # On prend les fonctions de Turbo.ps1 pour lire l'état, sans lancer le script.
 $ast = [Management.Automation.Language.Parser]::ParseFile($turbo, [ref]$null, [ref]$null)
+. ([scriptblock]::Create($ast.Find({ param($n) $n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$regles' }, $true).Extent.Text))
 foreach ($f in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) { . ([scriptblock]::Create($f.Extent.Text)) }
 function Etat($a) {
     $v = switch ($a.T) { 'reg' { $r = Read-Reg $a.P $a.N; "$($r.Existe)|$($r.Type)|$($r.Valeur)" } 'service' { (Get-Avant $a).Mode } 'tache' { "$((Get-ScheduledTask -TaskName $a.N -TaskPath $a.P).Settings.Enabled)" } 'mp' { "$((Get-MpPreference).($a.N))" } default { '' } }
@@ -18,6 +19,27 @@ Write-Reg $run 'Riot Vanguard' '"C:\Program Files\Riot Vanguard\vgtray.exe"' 'St
 Write-Reg $run 'TrucInconnu' 'C:\Outils\truc.exe /x' 'String'
 $null = Register-ScheduledTask -TaskName 'JmbTest' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit') -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Force
 Verifie ((Get-Exe '"C:\A b\c.exe" -x') -eq 'C:\A b\c.exe' -and (Get-Exe 'C:\A b\c.exe -x') -eq 'C:\A b\c.exe') 'chemins lus'
+
+
+'--- ATTAQUES SIMULÉES'
+function Refuse($a, $avant, $retour, $quoi) { $r = $false; try { Assert-Action $a $avant $retour } catch { $r = $true }; Verifie $r "refusé : $quoi" }
+Refuse @{ T = 'mp'; N = 'DisableRealtimeMonitoring'; V = $true } $null $false 'couper Defender'
+Refuse @{ T = 'mp'; N = 'DisableRealtimeMonitoring'; V = $false } @{ Valeur = $true } $true 'recouper Defender en annulant'
+Refuse @{ T = 'service'; S = 'WinDefend'; M = 'disabled' } $null $false 'couper le service Defender'
+Refuse @{ T = 'service'; S = 'mpssvc'; M = 'disabled' } $null $false 'couper le pare-feu'
+Refuse @{ T = 'reg'; P = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'; N = 'virus'; V = 'x'; Type = 'String' } $null $false 'ajouter un virus au démarrage'
+Refuse @{ T = 'reg'; P = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender'; N = 'DisableAntiSpyware'; V = 1; Type = 'DWord' } $null $false 'couper Defender par le registre'
+Refuse @{ T = 'reg'; P = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'; N = 'EnableLUA'; V = 0; Type = 'DWord' } $null $false "couper l'UAC"
+Refuse @{ T = 'appx'; Lieu = 'C:\Users\Public\virus' } @{} $true "installer une fausse appli en annulant"
+Refuse @{ T = 'commande'; V = 'calc' } $null $false 'action inventée'
+# Dossier piégé dans Temp : le nettoyage ne doit pas suivre le lien.
+$net = [Management.Automation.Language.Parser]::ParseFile("$racine\Nettoyage.ps1", [ref]$null, [ref]$null)
+. ([scriptblock]::Create($net.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Clear-Place' }, $true).Extent.Text))
+$t = Join-Path $env:TEMP "jmbtest$PID"; $null = New-Item "$t\zone\vrai", "$t\precieux" -ItemType Directory -Force
+Set-Content "$t\precieux\photo.txt" 'x'; Set-Content "$t\zone\vrai\dechet.txt" 'x'; $null = New-Item "$t\zone\piege" -ItemType Junction -Value "$t\precieux"
+Start-Sleep 1; $total = 0; $null = Clear-Place 'test' @("$t\zone\*")
+Verifie ((Test-Path "$t\precieux\photo.txt") -and -not (Test-Path "$t\zone\vrai\dechet.txt")) 'lien piégé non suivi, vrai déchet supprimé'
+cmd /c rmdir "$t\zone\piege"; Remove-Item $t -Recurse -Force
 
 '--- ANALYSE'; Lance Scan
 Verifie ($code -eq 0 -and $sortie -cnotmatch 'partie sautée|ERREUR') 'analyse sans erreur'

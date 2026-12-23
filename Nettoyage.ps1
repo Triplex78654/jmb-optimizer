@@ -68,6 +68,7 @@ function Clear-Place([string]$label, [string[]]$paths, [int]$olderDays = 0) {
     $limit = (Get-Date).AddDays(-$olderDays); $bytes = 0
     foreach ($p in $paths) {
         foreach ($dir in (Get-Item $p -Force -ErrorAction SilentlyContinue)) {
+            if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }  # lien vers un autre dossier : jamais suivi, sinon on viderait ce dossier-là
             $files = Get-ChildItem $dir.FullName -Recurse -Force -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $limit }
             foreach ($f in $files) {
                 if ($Simulation) { $bytes += $f.Length; continue }
