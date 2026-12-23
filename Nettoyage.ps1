@@ -4,6 +4,9 @@
 # -Fenetre : lancé par Interface.ps1, qui affiche la sortie ; aucune question posée (DNS : « dnsauto » coché = passer sur le plus rapide).
 # -Selection : mises à jour cochées dans l'appli (ID Windows Update ou ID winget) ; rien n'est installé sans elle.
 param([switch]$Simulation, [switch]$Cookies, [switch]$Auto, [string]$Choix, [switch]$Fenetre, [string]$Selection)
+# Seulement les modules et les chemins réservés à l'administrateur : un module ou un programme piégé posé dans le dossier de l'utilisateur serait sinon lancé en administrateur.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+$env:PSModulePath = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"
 if ($Fenetre) { [Console]::OutputEncoding = [Text.Encoding]::UTF8 }  # sinon les accents arrivent cassés dans la fenêtre
 
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -15,25 +18,45 @@ $journal = "$PSScriptRoot\journal.txt"
 if ((Get-Item $journal -ErrorAction SilentlyContinue).Length -gt 1MB) { $fin = Get-Content $journal -Tail 5000 -Encoding UTF8; Set-Content $journal $fin -Encoding UTF8 }  # garde seulement la fin
 Start-Transcript $journal -Append | Out-Null  # garde une trace de chaque passage, même invisible (dimanche)
 $alertes = @()
-function Veut([string]$id) { -not $Choix -or ($Choix -split ',') -contains $id }
+$bons = $rates = 0  # mises à jour installées / ratées, donné à l'appli à la fin
+# « Arrêter » dans l'appli pose ce fichier : on finit ce qui est en cours, puis on s'arrête proprement.
+function Stop-Demande { $Fenetre -and (Test-Path -LiteralPath "$PSScriptRoot\arret.flag") }
+function Veut([string]$id) { (-not $Choix -or ($Choix -split ',') -contains $id) -and -not (Stop-Demande) }
+function Avance([string]$id, [double]$pct, [string]$texte, [string]$quoi) { if ($Fenetre) { "@@pas|$id|$([int]$pct)|$texte|$quoi" } }  # avancement à l'intérieur d'une étape
 function Fait([string]$id) { if ($Fenetre) { "@@$id" } }  # repère lu par Interface.ps1 pour le pourcentage
 function Debut([string]$id) { "[{0:HH:mm:ss}] début $id" -f (Get-Date) }  # dans le journal : montre l'étape qui bloque
 function Taille($o) { if (-not $o) { 'taille inconnue' } elseif ($o -ge 1GB) { '{0:N1} Go' -f ($o / 1GB) } else { '{0:N0} Mo' -f [math]::Max(1, $o / 1MB) } }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# winget par son dossier officiel (Program Files) : l'alias du PATH est dans un dossier que n'importe quel programme peut modifier.
+function Get-Winget {
+    $w = Get-AppxPackage Microsoft.DesktopAppInstaller -ErrorAction SilentlyContinue | Sort-Object { [version]$_.Version } | Select-Object -Last 1 | ForEach-Object { Join-Path $_.InstallLocation 'winget.exe' }
+    if ($w -and (Test-Path -LiteralPath $w)) { $w }
+}
+# Lance winget caché. Le Store peut le mettre à jour en plein milieu : son dossier change, donc on le cherche à chaque fois et on lui laisse une minute pour revenir.
+function Start-Winget([string]$arg) {
+    foreach ($essai in 1..12) {
+        try { return Start-Process (Get-Winget) -ArgumentList $arg -WindowStyle Hidden -PassThru -ErrorAction Stop } catch { if ($essai -lt 12) { Start-Sleep 5 } }
+    }
+}
 # Logiciels à mettre à jour, lus dans le tableau de « winget upgrade » (colonnes repérées sur l'en-tête, quelle que soit la langue).
 function Get-Logiciels {
     # --include-unknown : aussi les programmes installés sans numéro de version (Battle.net, Roblox...), signalés à part.
-    $o = @(winget upgrade --include-unknown --accept-source-agreements --disable-interactivity | ForEach-Object { ("$_" -split "`r")[-1] })
+    $o = @(& $winget upgrade --include-unknown --accept-source-agreements --disable-interactivity | ForEach-Object { ("$_" -split "`r")[-1] })
+    $script:illisible = $false
     $i = 0; while ($i -lt $o.Count -and $o[$i] -notmatch '^-{20,}') { $i++ }
-    if ($i -ge $o.Count -or $i -eq 0) { return }
+    # Pas de tableau : tout est à jour, sauf si winget donne un code d'erreur ou beaucoup de lignes (présentation changée ?). On le dit au lieu d'annoncer « à jour ».
+    if ($i -ge $o.Count -or $i -eq 0) { $script:illisible = "$o" -match '0x8[0-9a-fA-F]{7}' -or @($o | Where-Object { $_.Trim() }).Count -gt 8; return }
     $col = @([regex]::Matches($o[$i - 1], '\S+') | ForEach-Object Index)  # Nom, Id, Version, Disponible, Source
-    if ($col.Count -lt 4) { return }
+    if ($col.Count -lt 4) { $script:illisible = $true; return }
+    $lus = 0
     foreach ($l in $o[($i + 1)..($o.Count - 1)]) {
         if ($l.Length -le $col[3]) { break }  # fin du tableau
         $c = for ($k = 0; $k -lt 4; $k++) { $fin = if ($k + 1 -lt $col.Count) { [math]::Min($col[$k + 1], $l.Length) } else { $l.Length }; $l.Substring($col[$k], $fin - $col[$k]).Trim() }
-        if ($c[1] -match '^[\w.+-]+$' -and $c[3]) { [pscustomobject]@{ Nom = $c[0]; Id = $c[1]; Version = $c[2]; Dispo = $c[3]; Inconnu = $c[2] -notmatch '^\d' } }  # ID tronqué (…) : ignoré ; « Unknown » = version inconnue
+        # winget lui-même (AppInstaller) : pas proposé, il s'arrête net en se mettant à jour, et le Microsoft Store s'en occupe tout seul.
+        if ($c[1] -match '^[\w.+-]+$' -and $c[3]) { $lus++; if ($c[1] -eq 'Microsoft.AppInstaller') { continue }; [pscustomobject]@{ Nom = $c[0]; Id = $c[1]; Version = $c[2]; Dispo = $c[3]; Inconnu = $c[2] -notmatch '^\d' } }  # ID tronqué (…) : ignoré ; « Unknown » = version inconnue
     }
+    if (-not $lus) { $script:illisible = $true }
 }
 # Poids du téléchargement : adresse de l'installeur (ligne avant le SHA256 dans « winget show »), puis taille demandée au serveur.
 # 3 à la fois (winget supporte mal plus) ; un « winget show » bloqué plus de 60 s est arrêté : taille inconnue.
@@ -41,8 +64,8 @@ function Get-Taille([string[]]$ids) {
     $pool = [runspacefactory]::CreateRunspacePool(1, 3); $pool.Open()
     $taches = foreach ($id in $ids) {
         $ps = [powershell]::Create().AddScript({
-            param($id)
-            $psi = New-Object Diagnostics.ProcessStartInfo 'winget.exe', "show --id $id --exact --accept-source-agreements --disable-interactivity"
+            param($id, $winget)
+            $psi = New-Object Diagnostics.ProcessStartInfo $winget, "show --id $id --exact --accept-source-agreements --disable-interactivity"
             $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
             try { $p = [Diagnostics.Process]::Start($psi) } catch { return 0 }
             $lu = $p.StandardOutput.ReadToEndAsync()
@@ -54,7 +77,7 @@ function Get-Taille([string[]]$ids) {
                 }
             }
             0
-        }).AddArgument($id)
+        }).AddArgument($id).AddArgument($winget)
         $ps.RunspacePool = $pool
         @{ Id = $id; Ps = $ps; H = $ps.BeginInvoke() }
     }
@@ -175,15 +198,33 @@ $installer = ($Choix -split ',') -contains 'majpilotes' -and $Selection -and -no
 $sel = @($Selection -split ',' | Where-Object { $_ })
 $selWu = @($sel | Where-Object { $_ -match '^[0-9a-f]{8}-[0-9a-f]{4}-' })  # ID Windows Update ; le reste = ID winget
 # Attend une tâche Windows Update lancée en arrière-plan (Begin...) ; l'annule et s'arrête avec un message si elle dépasse le délai.
-function Wait-Wu($tache, [datetime]$limite, [string]$quoi, [int]$minutes) {
+function Wait-Wu($tache, [datetime]$limite, [string]$quoi, [int]$minutes, [int]$total = 0) {
+    $vu = ''; $stop = $false
     while (-not $tache.IsCompleted) {
         if ((Get-Date) -gt $limite) { try { $tache.RequestAbort() } catch {}; throw "Windows Update : délai dépassé ($quoi, plus de $minutes min), arrêté. Réessaie plus tard ou passe par Paramètres > Windows Update." }
+        if (-not $stop -and (Stop-Demande)) { $stop = $true; try { $tache.RequestAbort() } catch {} }  # la mise à jour en cours d'installation se termine
+        if ($total) {
+            try {
+                $p = $tache.GetProgress(); $k = [math]::Min($total, $p.CurrentUpdateIndex + 1); $t = "$quoi $k sur $total ($($p.PercentComplete) %)"
+                if ($t -ne $vu) { $vu = $t; Avance pilotes $(if ($quoi -like 'T*') { $p.PercentComplete / 2 } else { 50 + $p.PercentComplete / 2 }) "Windows Update : $($t.ToLower())" }
+            } catch {}
+        }
         Start-Sleep -Milliseconds 500
     }
 }
 # PowerShell refuse $null comme rappel des Begin... : un objet vide suffit (on surveille IsCompleted nous-mêmes).
 $rappel = New-Object Object
-if ((Veut pilotes) -or ($installer -and $selWu)) {
+# Retour arrière avant toute mise à jour. Point refusé car un autre a moins de 24 h : pas d'erreur, il sert.
+$point = $false
+if ($installer -and $sel -and -not (Stop-Demande)) {
+    Avance pilotes 0 'Point de restauration Windows'
+    foreach ($essai in 1, 2) {
+        try { Checkpoint-Computer -Description 'Jmb Optimizer : avant les mises à jour' -RestorePointType APPLICATION_INSTALL -ErrorAction Stop -WarningAction SilentlyContinue; $point = $true; break }
+        catch { if ($essai -eq 1) { try { Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop; "Protection du système activée sur $env:SystemDrive (nécessaire pour le retour arrière)." } catch {} } }
+    }
+    if ($point) { 'Point de restauration prêt (retour arrière possible).' } else { 'Point de restauration impossible sur ce PC.' }
+}
+if ((Veut pilotes) -or ($installer -and $selWu -and -not (Stop-Demande))) {
 Debut pilotes
 "`nRecherche des mises à jour Windows et pilotes (Windows Update), patience..."
 try {
@@ -204,15 +245,8 @@ try {
             $alertes += "$($maj.Count) mise(s) à jour Windows et pilotes : ouvre Jmb Optimizer > Tout mettre à jour"
         } else {
             $choisies = @(foreach ($u in $maj) { if ($u.Identity.UpdateID -in $selWu) { $u } })
-            if (@($choisies | Where-Object Type -eq 2).Count) {
-                # Pas de pilote sans retour arrière possible. Point refusé car un autre a moins de 24 h : pas d'erreur, il sert.
-                $ok = $false
-                foreach ($essai in 1, 2) {
-                    try { Checkpoint-Computer -Description 'Jmb Optimizer : avant les pilotes' -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop -WarningAction SilentlyContinue; $ok = $true; break }
-                    catch { if ($essai -eq 1) { try { Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop; "Protection du système activée sur $env:SystemDrive (nécessaire pour le retour arrière)." } catch {} } }
-                }
-                if ($ok) { 'Point de restauration prêt (retour arrière possible).' }
-                else { $choisies = @($choisies | Where-Object Type -ne 2); 'Pilotes NON installés : point de restauration impossible.'; $alertes += 'Pilotes non installés : point de restauration impossible' }
+            if (-not $point -and @($choisies | Where-Object Type -eq 2).Count) {  # pas de pilote sans retour arrière possible
+                $rates += @($choisies | Where-Object Type -eq 2).Count; $choisies = @($choisies | Where-Object Type -ne 2); 'Pilotes NON installés : point de restauration impossible.'; $alertes += 'Pilotes non installés : point de restauration impossible'
             }
             $col = New-Object -ComObject Microsoft.Update.UpdateColl
             foreach ($u in $choisies) { if (-not $u.EulaAccepted) { $u.AcceptEula() }; $null = $col.Add($u) }
@@ -220,17 +254,19 @@ try {
                 'Téléchargement et installation, patience...'
                 $limite = (Get-Date).AddMinutes(60)  # téléchargement + installation
                 $dl = $wus.CreateUpdateDownloader(); $dl.Updates = $col
-                $t = $dl.BeginDownload($rappel, $rappel, $null); Wait-Wu $t $limite 'téléchargement' 60; $null = $dl.EndDownload($t); $t.CleanUp()
+                $t = $dl.BeginDownload($rappel, $rappel, $null); Wait-Wu $t $limite 'Téléchargement' 60 $col.Count; $null = $dl.EndDownload($t); $t.CleanUp()
+                if (Stop-Demande) { throw 'Windows Update : arrêté à ta demande, rien n''a été installé.' }
                 $ins = $wus.CreateUpdateInstaller(); $ins.Updates = $col
-                $t = $ins.BeginInstall($rappel, $rappel, $null); Wait-Wu $t $limite 'installation' 60; $r = $ins.EndInstall($t); $t.CleanUp()
-                for ($k = 0; $k -lt $col.Count; $k++) { "  {0} : {1}" -f $col.Item($k).Title, $(if ($r.GetUpdateResult($k).ResultCode -in 2, 3) { 'installé' } else { 'ÉCHEC' }) }
+                $t = $ins.BeginInstall($rappel, $rappel, $null); Wait-Wu $t $limite 'Installation' 60 $col.Count; $r = $ins.EndInstall($t); $t.CleanUp()
+                for ($k = 0; $k -lt $col.Count; $k++) { switch ($r.GetUpdateResult($k).ResultCode) { { $_ -in 2, 3 } { $bons++ } { $_ -notin 0, 2, 3, 5 } { $rates++ } }; "  {0} : {1}" -f $col.Item($k).Title, $(switch ($r.GetUpdateResult($k).ResultCode) { { $_ -in 2, 3 } { 'installé' } { $_ -in 0, 5 } { 'pas installé (arrêté)' } default { 'ÉCHEC' } }) }
                 if ($r.RebootRequired) { $alertes += 'Mises à jour installées : redémarre le PC'; 'Redémarre le PC pour terminer.' }
             }
         }
     } else { 'Windows Update : tout est à jour.' }
 } catch {
-    if ($_.Exception.Message -like 'Windows Update : délai*') { $_.Exception.Message; $alertes += 'Windows Update trop long : réessaie plus tard' }
-    else { "Windows Update : erreur ($($_.Exception.Message))" }
+    if ($_.Exception.Message -like 'Windows Update : arrêté*') { $_.Exception.Message }
+    elseif ($_.Exception.Message -like 'Windows Update : délai*') { $rates += $selWu.Count; $_.Exception.Message; $alertes += 'Windows Update trop long : réessaie plus tard' }
+    else { $rates += $selWu.Count; "Windows Update : erreur ($($_.Exception.Message))" }
 }
 # Windows Update a souvent du retard sur le pilote AMD : on affiche sa date pour comparer avec AMD Adrenalin.
 Get-CimInstance Win32_VideoController | Where-Object Name -match 'AMD|Radeon' | ForEach-Object {
@@ -244,15 +280,25 @@ Fait pilotes
 if (($Choix -split ',') -contains 'logiciels') {
     Debut logiciels
     $selLogi = @($sel | Where-Object { $_ -notin $selWu })
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { "`nwinget absent : installe « Programme d'installation d'application » depuis le Microsoft Store." }
+    $winget = Get-Winget
+    if (-not $winget) { "`nwinget absent : installe « Programme d'installation d'application » depuis le Microsoft Store." }
     elseif ($installer) {
+        $k = 0
         foreach ($id in $selLogi) {
+            if (Stop-Demande) { "`nArrêté à ta demande : $($selLogi.Count - $k) logiciel(s) pas mis à jour."; break }
+            Avance logiciels (100 * $k / $selLogi.Count) "Mise à jour $($k + 1) sur $($selLogi.Count)" $id; $k++
             "`nMise à jour de $id..."
             # Fenêtre cachée à part (sa sortie ne gêne pas) ; 10 min max, sinon winget et son installeur sont arrêtés.
-            $p = Start-Process winget.exe -ArgumentList "upgrade --id $id --exact --silent --include-unknown --accept-source-agreements --accept-package-agreements --disable-interactivity" -WindowStyle Hidden -PassThru
+            $p = Start-Winget "upgrade --id $id --exact --silent --include-unknown --accept-source-agreements --accept-package-agreements --disable-interactivity"
+            if (-not $p) { $rates++; "  $id : ÉCHEC (winget ne répond pas)"; continue }
             $null = $p.Handle  # sinon ExitCode reste vide avec Start-Process
-            if (-not $p.WaitForExit(600000)) { $null = taskkill.exe /PID $p.Id /T /F 2>&1; "  $id : ÉCHEC (délai dépassé)"; continue }
-            "  $id : $(if ($p.ExitCode) { "ÉCHEC (code $($p.ExitCode), ferme le logiciel et réessaie)" } else { 'mis à jour' })"
+            if (-not $p.WaitForExit(600000)) { $rates++; $null = & "$([Environment]::SystemDirectory)\taskkill.exe" /PID $p.Id /T /F 2>&1; "  $id : ÉCHEC (délai dépassé)"; continue }
+            switch ($p.ExitCode) {
+                0 { $bons++; "  $id : mis à jour" }
+                -1978334967 { $bons++; "  $id : mis à jour, fini au prochain redémarrage" }  # 0x8A150109
+                { $_ -in -1978335189, -1978334963 } { $bons++; "  $id : déjà à jour" }  # 0x8A15002B, 0x8A15010D
+                default { $rates++; "  $id : ÉCHEC (code $_, ferme le logiciel et réessaie)" }
+            }
         }
     } else {
         "`nRecherche des logiciels à mettre à jour (winget), patience..."
@@ -265,7 +311,8 @@ if (($Choix -split ',') -contains 'logiciels') {
                 "  - {0} {1} -> {2} ({3})" -f $p.Nom, $(if ($p.Inconnu) { 'version inconnue' } else { $p.Version }), $p.Dispo, (Taille $tailles[$p.Id])
                 if ($Fenetre) { "##maj|$(if ($p.Inconnu) { 'inconnu' } else { 'logiciel' })|$($p.Id)|$($p.Nom) $(if ($p.Inconnu) { '?' } else { $p.Version }) → $($p.Dispo)|$($tailles[$p.Id])" }
             }
-        } else { 'Logiciels : tout est à jour.' }
+        } elseif ($script:illisible) { "Logiciels : la réponse de winget n'a pas pu être lue. Réessaie, ou passe par le Microsoft Store > Téléchargements."; if ($Fenetre) { '##illisible' } }
+        else { 'Logiciels : tout est à jour.' }
     }
     Fait logiciels
 }
@@ -345,6 +392,7 @@ if (-not $Auto -and (Veut dns)) {
     Fait dns
 }
 
+if ($Fenetre -and $installer) { "##bilan|$bons|$rates" }
 "`n=== Libéré : {0:N2} Go (hors corbeille / Windows Update DISM) ===" -f ($total / 1GB)
 Stop-Transcript | Out-Null
 

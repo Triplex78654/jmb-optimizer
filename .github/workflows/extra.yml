@@ -1,0 +1,58 @@
+name: Extra
+on: {push: {branches: ['test-*']}}
+permissions: {contents: read}
+jobs:
+  migration:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - name: De la 1.4.0 a la 1.5.0, comme le bouton Mise a jour
+        shell: powershell
+        run: |
+          $dir = "$env:TEMP\appli 1.4"; cmd /c "git fetch -q origin tag v1.4.0 >nul 2>&1 & git worktree add `"$dir`" v1.4.0 >nul 2>&1"
+          "avant : $(Get-Content "$dir\version.txt")"
+          Compress-Archive -Path Interface.ps1, Installer.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md, polices -DestinationPath m.zip
+          Set-Content version.txt '1.5.0'; Compress-Archive -Path version.txt -DestinationPath m.zip -Update
+          Expand-Archive m.zip "$env:TEMP\maj" -Force
+          # fonction exacte de la 1.4.0
+          $ast = [Management.Automation.Language.Parser]::ParseFile("$dir\Interface.ps1", [ref]$null, [ref]$null)
+          . ([scriptblock]::Create($ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Copy-Nouveau' }, $true).Extent.Text))
+          Copy-Nouveau "$env:TEMP\maj" $dir
+          # ligne exacte de la 1.4.0
+          Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\Interface.ps1`""
+          Start-Sleep 25
+          "installee : $(Get-Content "$env:ProgramFiles\Jmb Optimizer\version.txt")"
+          Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*Interface.ps1*' | ForEach-Object { "$($_.CommandLine) => [$((Get-Process -Id $_.ProcessId).MainWindowTitle)]" }
+  winget:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Vraie mise a jour d'un logiciel
+        shell: powershell
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          & "$env:ProgramFiles\GitHub CLI\gh.exe" --version; winget --version; (Get-AppxPackage Microsoft.DesktopAppInstaller).InstallLocation
+          "--- analyse"; powershell -NoProfile -ExecutionPolicy Bypass -File Nettoyage.ps1 -Fenetre -Simulation -Choix logiciels | Select-String 'GitHub.cli|logiciel\(s\)|##ill|erreur'
+          "--- installation"; powershell -NoProfile -ExecutionPolicy Bypass -File Nettoyage.ps1 -Fenetre -Choix majpilotes,logiciels -Selection 'GitHub.cli'
+          "--- code $LASTEXITCODE"; & "$env:ProgramFiles\GitHub CLI\gh.exe" --version
+          "--- arret demande avant"; Set-Content arret.flag x
+          powershell -NoProfile -ExecutionPolicy Bypass -File Nettoyage.ps1 -Fenetre -Choix majpilotes,logiciels -Selection 'GitHub.cli'; Remove-Item arret.flag
+  tout:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toutes les mises a jour de logiciels, winget compris et en premier
+        shell: powershell
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $l = powershell -NoProfile -ExecutionPolicy Bypass -File Nettoyage.ps1 -Fenetre -Simulation -Choix logiciels
+          $m = @($l | Where-Object { $_ -like '##maj*' } | ForEach-Object { $a = $_ -split '\|'; [pscustomobject]@{ Id = $a[2]; Nom = $a[3]; O = [double]("0$($a[4])" -replace ',', '.') } }); $m | Format-Table -AutoSize | Out-String -Width 200
+          "winget avant : $((Get-AppxPackage Microsoft.DesktopAppInstaller).Version)"
+          $sel = @($m | Where-Object { $_.Id -notlike '*VisualStudio*' -and $_.O } | Sort-Object O | Select-Object -First 9 -ExpandProperty Id); "winget propose : $($m.Id -contains 'Microsoft.AppInstaller')"
+          "choisis : $($sel -join ', ')"
+          powershell -NoProfile -ExecutionPolicy Bypass -File Nettoyage.ps1 -Fenetre -Choix majpilotes,logiciels -Selection ($sel -join ',')
+          "winget apres : $((Get-AppxPackage Microsoft.DesktopAppInstaller).Version)"

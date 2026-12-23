@@ -1,0 +1,52 @@
+# Tests sur de vrais Windows réglés en français : Windows 10 (Server 2022), Windows 11 24H2 (Server 2025) et Windows 11 (ARM).
+# Appelé par « Publier » (un test raté = rien n'est publié), ou lancé à la main.
+name: Tests
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: ['test-*']
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      JMB_OUT: ${{ github.workspace }}\photos
+    steps:
+      - uses: actions/checkout@v7
+      - name: Windows en français
+        shell: powershell
+        run: Set-Culture fr-FR
+      - name: Base
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Base.ps1; if ($LASTEXITCODE) { throw 'Base en échec' }
+      - name: Turbo
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Turbo.ps1; if ($LASTEXITCODE) { throw 'Turbo en échec' }
+      - name: Interface et installation
+        timeout-minutes: 25
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Interface.ps1; if ($LASTEXITCODE) { throw 'Interface en échec' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: photos-${{ matrix.os }}
+          path: photos
+          if-no-files-found: ignore
+  photos:
+    if: always()
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {path: out}
+      - run: |
+          git config user.name t; git config user.email t@t; git checkout --orphan resultat-1.4.0; git reset -q; git add -f out; git commit -qm "photos $GITHUB_SHA"; git push -f origin resultat-1.4.0
