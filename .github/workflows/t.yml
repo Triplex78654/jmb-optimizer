@@ -3,26 +3,30 @@ permissions: {contents: write}
 jobs:
   t:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - shell: powershell
+        with:
+          fetch-depth: 0
+      - name: Tests
+        shell: powershell
         run: |
-          mkdir out | Out-Null
-          foreach ($f in Get-ChildItem *.ps1, tests\*.ps1) { $e = $null; [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e); "$($f.Name) : $(@($e).Count) erreur(s) $($e | Select-Object -First 3)" | Out-File out\syntaxe.txt -Append -Encoding utf8 }
-          cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Turbo.ps1 > out\turbo.txt 2>&1"
-          "code Test-Turbo : $LASTEXITCODE" | Out-File out\syntaxe.txt -Append -Encoding utf8
-          cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Logiciels.ps1 > out\logiciels.txt 2>&1"
-          "code Test-Logiciels : $LASTEXITCODE" | Out-File out\syntaxe.txt -Append -Encoding utf8
-          exit 0
-      - shell: powershell
-        timeout-minutes: 14
-        continue-on-error: true
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Turbo.ps1
+          if ($LASTEXITCODE) { throw 'tests' }
+      - name: Zip
+        shell: powershell
         run: |
-          $env:JMB_OUT="$pwd\out"; $env:JMB_TEST="$pwd\.github\ui.ps1"
-          cmd /c "powershell -NoProfile -STA -ExecutionPolicy Bypass -File Interface.ps1 > out\ui-sortie.txt 2>&1"
-          exit 0
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -Path Interface.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath JmbOptimizer.zip
+      - name: Essai a blanc
+        shell: bash
+        run: |
+          mkdir out; v=$(tr -d '\r\n ' < version.txt)
+          git log -1 --format=%b -- version.txt > out/notes.md
+          echo "version=[$v] type=$GITHUB_REF_TYPE ref=$GITHUB_REF" > out/essai.txt; cp JmbOptimizer.zip out/
+          gh release create --help | grep -- "--target\|--notes-file\|--title" >> out/essai.txt
       - if: always()
         shell: bash
         run: |
-          git config user.name t; git config user.email t@t; git checkout --orphan resultat-1.3.0; git reset -q; git add -f out; git commit -qm r; git push -f origin resultat-1.3.0
+          mkdir -p out; echo "etat: ${{ job.status }}" >> out/essai.txt
+          git config user.name t; git config user.email t@t; git checkout --orphan resultat-1.3.0; git reset -q; git add -f out; git commit -qm r2; git push -f origin resultat-1.3.0
