@@ -1,30 +1,37 @@
-# Un tag v1.2.3 poussé = tests sur un vrai Windows, puis release avec le zip. Un test raté = rien n'est publié.
+# Bouton « Run workflow » (ou tag v1.2.3 poussé) = tests sur un vrai Windows, puis release avec le zip.
+# Un test raté = rien n'est publié. Les notes sont le texte du dernier commit qui change version.txt.
 name: Publier
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 permissions:
   contents: write
 jobs:
   publier:
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Tests
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Turbo.ps1
-          if ($LASTEXITCODE) { throw 'tests ratés : rien n''est publié' }
-      - name: Zip et release
+          if ($LASTEXITCODE) { throw 'Tests en échec : rien n''est publié.' }
+      - name: Zip
         shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -Path Interface.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath JmbOptimizer.zip
+      - name: Release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $v = $env:GITHUB_REF_NAME.TrimStart('v')
-          if ("$(Get-Content version.txt)".Trim() -ne $v) { throw "version.txt ne correspond pas au tag v$v" }
-          Compress-Archive -Path Interface.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath JmbOptimizer.zip
-          git log -1 --format=%b | Set-Content notes.md -Encoding UTF8
-          gh release create "v$v" JmbOptimizer.zip --verify-tag --title "Jmb Optimizer $v" --notes-file notes.md
-          if ($LASTEXITCODE) { throw 'release refusée' }
+          v=$(tr -d '\r\n ' < version.txt)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then echo "version.txt ($v) ne correspond pas au tag"; exit 1; fi
+          git log -1 --format=%b -- version.txt > notes.md
+          gh release create "v$v" JmbOptimizer.zip --target "$GITHUB_SHA" --title "Jmb Optimizer $v" --notes-file notes.md
