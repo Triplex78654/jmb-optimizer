@@ -16,7 +16,7 @@ jobs:
         shell: powershell
         run: |
           mkdir out | Out-Null; $dir = "$env:TEMP\appli 1.3"; $tmp = "$env:TEMP\maj"
-          git worktree add "$dir" v1.3.0 2>&1 | Out-Null
+          cmd /c "git worktree add `"$dir`" v1.3.0 >nul 2>&1"
           "avant : $(Get-Content "$dir\version.txt")" | Out-File out\syntaxe.txt -Encoding utf8
           Expand-Archive JmbOptimizer.zip $tmp -Force
           Copy-Item "$tmp\*" $dir -Recurse -Force -ErrorAction Stop   # ligne exacte de la 1.3.0
