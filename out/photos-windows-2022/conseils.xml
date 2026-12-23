@@ -1,0 +1,80 @@
+﻿<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04">
+  <Obj RefId="0">
+    <TN RefId="0">
+      <T>System.Management.Automation.PSCustomObject</T>
+      <T>System.Object</T>
+    </TN>
+    <MS>
+      <S N="Id">ram</S>
+      <S N="Titre">Ta RAM tourne au ralenti</S>
+      <S N="Quoi">2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste.</S>
+      <Obj N="Etapes" RefId="1">
+        <TN RefId="1">
+          <T>System.String[]</T>
+          <T>System.Array</T>
+          <T>System.Object</T>
+        </TN>
+        <LST>
+          <S>Ton disque est chiffré : note d'abord ta clé de récupération (aka.ms/myrecoverykey), Windows peut la demander au redémarrage.</S>
+          <S>Prends cet écran en photo : l'appli ne sera plus là pendant le réglage.</S>
+          <S>Appuie sur le bouton jaune : ton PC redémarre dans le BIOS. Sinon, redémarre et appuie plusieurs fois sur Suppr ou F2.</S>
+          <S>Cherche « DOCP, XMP ou EXPO » (souvent dès la première page) et active le profil proposé.</S>
+          <S>Enregistre et quitte avec F10. Si le PC ne démarre plus, éteins-le et rallume-le : il revient aux réglages d'avant tout seul, le plus souvent.</S>
+        </LST>
+      </Obj>
+      <S N="Action">bios</S>
+    </MS>
+  </Obj>
+  <Obj RefId="2">
+    <TNRef RefId="0" />
+    <MS>
+      <S N="Id">ecran144</S>
+      <S N="Titre">Ton écran est bloqué à 60 Hz</S>
+      <S N="Quoi">Il peut monter à 144 Hz : l'image sera bien plus fluide.</S>
+      <Obj N="Etapes" RefId="3">
+        <TNRef RefId="1" />
+        <LST>
+          <S>Appuie sur le bouton jaune : les réglages de Windows s'ouvrent.</S>
+          <S>Si tu as plusieurs écrans, choisis le bon en haut de la page.</S>
+          <S>Descends jusqu'à « Choisir une fréquence d'actualisation » et prends 144 Hz.</S>
+          <S>Si l'image disparaît, ne touche à rien : Windows revient en arrière tout seul après 15 secondes.</S>
+        </LST>
+      </Obj>
+      <S N="Action">affichage</S>
+    </MS>
+  </Obj>
+  <Obj RefId="4">
+    <TNRef RefId="0" />
+    <MS>
+      <S N="Id">plein</S>
+      <S N="Titre">Ton disque est presque plein</S>
+      <S N="Quoi">Il reste 20,0 Go : ça ralentit Windows.</S>
+      <Obj N="Etapes" RefId="5">
+        <TNRef RefId="1" />
+        <LST>
+          <S>Appuie sur le bouton jaune : l'appli cherche tes plus gros fichiers.</S>
+          <S>Coche ceux dont tu n'as plus besoin : ils vont à la corbeille.</S>
+          <S>Vide la corbeille pour récupérer la place.</S>
+        </LST>
+      </Obj>
+      <S N="Action">gros</S>
+    </MS>
+  </Obj>
+  <Obj RefId="6">
+    <TNRef RefId="0" />
+    <MS>
+      <S N="Id">barrette</S>
+      <S N="Titre">Tu as une seule barrette de RAM</S>
+      <S N="Quoi">En mettre deux identiques accélère nettement beaucoup de jeux.</S>
+      <Obj N="Etapes" RefId="7">
+        <TNRef RefId="1" />
+        <LST>
+          <S>Regarde la référence de ta barrette (écrite dessus).</S>
+          <S>Achète la même, ou un lot de deux.</S>
+          <S>Installe-les dans les emplacements conseillés par la notice de ta carte mère.</S>
+        </LST>
+      </Obj>
+      <S N="Action"></S>
+    </MS>
+  </Obj>
+</Objs>

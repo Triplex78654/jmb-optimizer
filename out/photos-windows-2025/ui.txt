@@ -1,0 +1,79 @@
+﻿fenêtre 1024 x 660, échelle 0.825806451612903
+[PAccueil] Ton PC est lent ? / Appuie sur le bouton jaune. |  |  | GROS=Vérifier mon PC / L'appli te demande avant de changer quoi que ce soit / actif=True | BARRE= | LIEN=Options avancées
+ok : ouverte depuis C:\Program Files\Jmb Optimizer
+ok : lien Arrêter pendant l'analyse
+ok : analyse arrêtée en 0 s
+[PAccueil] Attends 2 minutes, / on regarde ton PC. |  |  | GROS= | BARRE=35 % On cherche les mises à jour | LIEN=Arrêter
+[PListe] Attends 2 minutes, / on regarde ton PC. | 3 choses ralentissent ton PC | Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas. / À quoi t'attendre : un démarrage plus rapide et plus de place. Avec 16 Go de mémoire, peu de différence dans les jeux. | GROS=Tout régler / Laisse ton PC allumé pendant ce temps / actif=True | BARRE= | LIEN=Retour
+   L0 coche=True tag= | 8 réglages de Windows à corriger | Pubs, suggestions et applis installées sans demander, Envoi de mises à jour Windows à d'autres PC, Activer les optimisations pour les jeux en fenêtre… | 
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | 0,4 Go à libérer
+   L2 coche=True tag= | 21 mises à jour attendent | C'est le plus long. Ferme tes logiciels avant. | 3,4 Go à télécharger
+[PListe] Attends 2 minutes, / on regarde ton PC. | 4 choses ralentissent ton PC | Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas. / À quoi t'attendre : un démarrage plus rapide et plus de place. Avec 16 Go de mémoire, peu de différence dans les jeux. | GROS=Tout régler / Laisse ton PC allumé pendant ce temps / actif=True | BARRE= | LIEN=Retour
+   L0 coche=True tag= | 8 réglages de Windows à corriger | Pubs, suggestions et applis installées sans demander, Envoi de mises à jour Windows à d'autres PC, Activer les optimisations pour les jeux en fenêtre… | 
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | 0,4 Go à libérer
+   L2 coche=True tag= | 21 mises à jour attendent | C'est le plus long. Ferme tes logiciels avant. | 3,4 Go à télécharger
+   L3 coche=False tag=conseil | Ta RAM tourne au ralenti | À faire toi-même. 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 
+ok : conseil RAM en dernière ligne
+guide : Ta RAM tourne au ralenti | 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 5 étapes | Redémarrer dans le BIOS | Conseil suivant (2 sur 4)
+ok : les étapes tiennent au-dessus du bouton (396 sur 514)
+guide : Ton écran est bloqué à 60 Hz | Il peut monter à 144 Hz : l'image sera bien plus fluide. | 4 étapes | Ouvrir les réglages | Conseil suivant (3 sur 4)
+ok : les étapes tiennent au-dessus du bouton (308 sur 514)
+guide : Ton disque est presque plein | Il reste 20,0 Go : ça ralentit Windows. | 3 étapes | Voir mes gros fichiers | Conseil suivant (4 sur 4)
+ok : les étapes tiennent au-dessus du bouton (262 sur 514)
+guide : Tu as une seule barrette de RAM | En mettre deux identiques accélère nettement beaucoup de jeux. | 3 étapes | J'ai compris | Retour
+ok : les étapes tiennent au-dessus du bouton (262 sur 514)
+ok : retour à la liste, cases gardées
+après avoir décoché 1 élément :
+   L0 coche=True tag= | 7 réglages de Windows à corriger | Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités), Activer les optimisations pour les jeux en fenêtre… | 
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | 0,4 Go à libérer
+   L2 coche=True tag= | 21 mises à jour attendent | C'est le plus long. Ferme tes logiciels avant. | 3,4 Go à télécharger
+   L3 coche=False tag=conseil | Ta RAM tourne au ralenti | À faire toi-même. 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 
+[PListe] Attends 2 minutes, / on regarde ton PC. | 4 choses ralentissent ton PC | Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas. / À quoi t'attendre : un démarrage plus rapide et plus de place. Avec 16 Go de mémoire, peu de différence dans les jeux. | GROS=Régler ces 2 choses / Laisse ton PC allumé pendant ce temps / actif=True | BARRE= | LIEN=Retour
+   L0 coche=False tag=ici | 7 réglages de Windows à corriger | Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités), Activer les optimisations pour les jeux en fenêtre… | En cours
+   L1 coche=False tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | Après
+   L3 coche=False tag=conseil | Ta RAM tourne au ralenti | À faire toi-même. 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 
+[PListe] Attends 2 minutes, / on regarde ton PC. | On s'en occupe | Tu n'as rien à faire. Laisse ton PC allumé. | GROS= | BARRE=0 % On finit l'étape en cours, puis on s'arrête | LIEN=
+ok : arrêt propre demandé
+[PListe] Attends 2 minutes, / on regarde ton PC. | C'est arrêté, redémarre ton PC | Ce qui était déjà fait reste fait. Relance l'appli quand tu veux pour la suite. / Il te reste un réglage à faire toi-même : regarde la dernière ligne avant de redémarrer. | GROS=Redémarrer mon PC / Enregistre d'abord ce que tu as d'ouvert / actif=True | BARRE= | LIEN=Redémarrer plus tard
+   L0 coche=False tag= | 7 réglages de Windows à corriger | Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités), Activer les optimisations pour les jeux en fenêtre… | Arrêté
+   L1 coche=False tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | Pas fait
+   L3 coche=False tag=conseil | Ta RAM tourne au ralenti | À faire toi-même. 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 
+ok : réglage arrêté proprement
+[PListe] Attends 2 minutes, / on regarde ton PC. | 3 choses ralentissent ton PC | Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas. / À quoi t'attendre : un démarrage plus rapide et plus de place. Avec 16 Go de mémoire, peu de différence dans les jeux. | GROS=Tout régler / Laisse ton PC allumé pendant ce temps / actif=True | BARRE= | LIEN=Retour
+   L0 coche=True tag= | 7 réglages de Windows à corriger | Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités), Activer les optimisations pour les jeux en fenêtre… | 
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | 0,4 Go à libérer
+   L2 coche=True tag= | 21 mises à jour attendent | C'est le plus long. Ferme tes logiciels avant. | 3,4 Go à télécharger
+[PListe] Attends 2 minutes, / on regarde ton PC. | On s'en occupe | Tu n'as rien à faire. Laisse ton PC allumé. | GROS= | BARRE=16 % Fait : Suivi des raccourcis réseau | LIEN=Arrêter
+[PListe] Attends 2 minutes, / on regarde ton PC. | C'est fait, redémarre ton PC | Rouvre l'appli après le redémarrage : tu verras la différence. | GROS=Redémarrer mon PC / Enregistre d'abord ce que tu as d'ouvert / actif=True | BARRE= | LIEN=Redémarrer plus tard
+   L0 coche=True tag= | 7 réglages de Windows à corriger | Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités), Activer les optimisations pour les jeux en fenêtre… | Fait
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | Fait
+ok : réglé : prog, fichiers
+REDEMARRAGE DEMANDÉ (simulé)
+ok : pas de comparaison avant le redémarrage
+ok : comparaison proposée après le redémarrage
+148 Mo de mémoire libérée | Refais-le une fois par mois, ou quand ton PC redevient lent.
+ok : comparaison montrée une seule fois
+Processeur : AMD EPYC 7763 | Mémoire : 16 Go | Disque C : 28 Go libres sur 150 Go | Alimentation : High performance. Activé, le processeur reste à pleine vitesse (jeux plus fluides, un peu plus de consommation).
+turbo détaillé : 12 coché(s)
+ok : annuler ne peut pas être coupé
+ok : réglages remis comme avant
+ok : analyse avancée arrêtée
+analyse : Analyse terminée. Appuie sur « Lancer ce qui est coché ». note=9 À optimiser | 0,00 Go | 20 à faire | Level3 · 2 ms | Mettre à jour (20)
+ok : retour à l'écran simple
+ok : mise à jour possible avec l'appli ouverte
+ok : bilan 5 / 0 : Fait
+ok : bilan 3 / 2 : 3 sur 5
+ok : bilan 0 / 4 : Pas pu
+PARCOURS FINI. Erreurs PowerShell rencontrées : 27
+Cannot find path 'C:\Users\RUNNER~1\AppData\Local\Temp\jmb copie' because it does not exist. @ D:\a\jmb-optimizer\jmb-optimizer\tests\parcours.ps1 73
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\Turbo\vu.txt' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 1037

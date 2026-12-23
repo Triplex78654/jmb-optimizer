@@ -1,0 +1,75 @@
+﻿fenêtre 1024 x 660, échelle 0.825806451612903
+[PAccueil] Ton PC est lent ? / Appuie sur le bouton jaune. |  |  | GROS=Vérifier mon PC / L'appli te demande avant de changer quoi que ce soit / actif=True | BARRE= | LIEN=Options avancées
+ok : ouverte depuis C:\Program Files\Jmb Optimizer
+ok : lien Arrêter pendant l'analyse
+ok : analyse arrêtée en 1 s
+[PAccueil] Attends 2 minutes, / on regarde ton PC. |  |  | GROS= | BARRE=60 % On regarde ce qui s'ouvre tout seul | LIEN=Arrêter
+[PListe] Attends 2 minutes, / on regarde ton PC. | 2 choses ralentissent ton PC | Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas. / À quoi t'attendre : un démarrage plus rapide et plus de place. Avec 16 Go de mémoire, peu de différence dans les jeux. | GROS=Tout régler / Laisse ton PC allumé pendant ce temps / actif=True | BARRE= | LIEN=Retour
+   L0 coche=True tag= | 7 réglages de Windows à corriger | Envoi de mises à jour Windows à d'autres PC, Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités)… | 
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | 0,3 Go à libérer
+[PListe] Attends 2 minutes, / on regarde ton PC. | 3 choses ralentissent ton PC | Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas. / À quoi t'attendre : un démarrage plus rapide et plus de place. Avec 16 Go de mémoire, peu de différence dans les jeux. | GROS=Tout régler / Laisse ton PC allumé pendant ce temps / actif=True | BARRE= | LIEN=Retour
+   L0 coche=True tag= | 7 réglages de Windows à corriger | Envoi de mises à jour Windows à d'autres PC, Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités)… | 
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | 0,3 Go à libérer
+   L2 coche=False tag=conseil | Ta RAM tourne au ralenti | À faire toi-même. 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 
+ok : conseil RAM en dernière ligne
+guide : Ta RAM tourne au ralenti | 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 5 étapes | Redémarrer dans le BIOS | Conseil suivant (2 sur 4)
+ok : les étapes tiennent au-dessus du bouton (396 sur 514)
+guide : Ton écran est bloqué à 60 Hz | Il peut monter à 144 Hz : l'image sera bien plus fluide. | 4 étapes | Ouvrir les réglages | Conseil suivant (3 sur 4)
+ok : les étapes tiennent au-dessus du bouton (308 sur 514)
+guide : Ton disque est presque plein | Il reste 20,0 Go : ça ralentit Windows. | 3 étapes | Voir mes gros fichiers | Conseil suivant (4 sur 4)
+ok : les étapes tiennent au-dessus du bouton (262 sur 514)
+guide : Tu as une seule barrette de RAM | En mettre deux identiques accélère nettement beaucoup de jeux. | 3 étapes | J'ai compris | Retour
+ok : les étapes tiennent au-dessus du bouton (262 sur 514)
+ok : retour à la liste, cases gardées
+après avoir décoché 1 élément :
+   L0 coche=True tag= | 6 réglages de Windows à corriger | Envoi de mises à jour Windows à d'autres PC, Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités)… | 
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | 0,3 Go à libérer
+   L2 coche=False tag=conseil | Ta RAM tourne au ralenti | À faire toi-même. 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 
+[PListe] Attends 2 minutes, / on regarde ton PC. | 3 choses ralentissent ton PC | Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas. / À quoi t'attendre : un démarrage plus rapide et plus de place. Avec 16 Go de mémoire, peu de différence dans les jeux. | GROS=Tout régler / Laisse ton PC allumé pendant ce temps / actif=True | BARRE= | LIEN=Retour
+   L0 coche=False tag=ici | 6 réglages de Windows à corriger | Envoi de mises à jour Windows à d'autres PC, Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités)… | En cours
+   L1 coche=False tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | Après
+   L2 coche=False tag=conseil | Ta RAM tourne au ralenti | À faire toi-même. 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 
+[PListe] Attends 2 minutes, / on regarde ton PC. | On s'en occupe | Tu n'as rien à faire. Laisse ton PC allumé. | GROS= | BARRE=0 % On finit l'étape en cours, puis on s'arrête | LIEN=
+ok : arrêt propre demandé
+[PListe] Attends 2 minutes, / on regarde ton PC. | C'est arrêté, redémarre ton PC | Ce qui était déjà fait reste fait. Relance l'appli quand tu veux pour la suite. / Il te reste un réglage à faire toi-même : regarde la dernière ligne avant de redémarrer. | GROS=Redémarrer mon PC / Enregistre d'abord ce que tu as d'ouvert / actif=True | BARRE= | LIEN=Redémarrer plus tard
+   L0 coche=False tag= | 6 réglages de Windows à corriger | Envoi de mises à jour Windows à d'autres PC, Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités)… | Arrêté
+   L1 coche=False tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | Pas fait
+   L2 coche=False tag=conseil | Ta RAM tourne au ralenti | À faire toi-même. 2133 au lieu de 3600. Souvent plus utile pour les jeux que tout le reste. | 
+ok : réglage arrêté proprement
+[PListe] Attends 2 minutes, / on regarde ton PC. | 2 choses ralentissent ton PC | Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas. / À quoi t'attendre : un démarrage plus rapide et plus de place. Avec 16 Go de mémoire, peu de différence dans les jeux. | GROS=Tout régler / Laisse ton PC allumé pendant ce temps / actif=True | BARRE= | LIEN=Retour
+   L0 coche=True tag= | 7 réglages de Windows à corriger | Envoi de mises à jour Windows à d'autres PC, Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités)… | 
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | 0,3 Go à libérer
+[PListe] Attends 2 minutes, / on regarde ton PC. | On s'en occupe | Tu n'as rien à faire. Laisse ton PC allumé. | GROS= | BARRE=6 % On coupe ce qui ne sert à rien | LIEN=Arrêter
+[PListe] Attends 2 minutes, / on regarde ton PC. | C'est fait, redémarre ton PC | Rouvre l'appli après le redémarrage : tu verras la différence. | GROS=Redémarrer mon PC / Enregistre d'abord ce que tu as d'ouvert / actif=True | BARRE= | LIEN=Redémarrer plus tard
+   L0 coche=True tag= | 7 réglages de Windows à corriger | Envoi de mises à jour Windows à d'autres PC, Pubs, suggestions et applis installées sans demander, Widgets (météo et actualités)… | Fait
+   L1 coche=True tag= | Des fichiers inutiles prennent de la place | Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là. | Fait
+ok : réglé : prog, fichiers
+REDEMARRAGE DEMANDÉ (simulé)
+ok : pas de comparaison avant le redémarrage
+ok : comparaison proposée après le redémarrage
+Ton PC est réglé | Pas de vraie différence mesurée : ton PC était déjà en bon état.
+ok : comparaison montrée une seule fois
+Processeur : Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz | Mémoire : 16 Go | Disque C : 80 Go libres sur 255 Go | Alimentation : High performance. Activé, le processeur reste à pleine vitesse (jeux plus fluides, un peu plus de consommation).
+turbo détaillé : 11 coché(s)
+ok : annuler ne peut pas être coupé
+ok : réglages remis comme avant
+ok : analyse avancée arrêtée
+analyse : Analyse terminée. Appuie sur « Lancer ce qui est coché ». note=1 Excellent | 0,00 Go | Tout est à jour | Level3 · 2 ms | Tout est à jour
+ok : retour à l'écran simple
+ok : mise à jour possible avec l'appli ouverte
+ok : bilan 5 / 0 : Fait
+ok : bilan 3 / 2 : 3 sur 5
+ok : bilan 0 / 4 : Pas pu
+PARCOURS FINI. Erreurs PowerShell rencontrées : 27
+Cannot find path 'C:\Users\RUNNER~1\AppData\Local\Temp\jmb copie' because it does not exist. @ D:\a\jmb-optimizer\jmb-optimizer\tests\parcours.ps1 73
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 392
+Cannot find path 'C:\Program Files\Jmb Optimizer\arret.flag' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 383
+Cannot find path 'C:\Program Files\Jmb Optimizer\Turbo\vu.txt' because it does not exist. @ C:\Program Files\Jmb Optimizer\Interface.ps1 1037
