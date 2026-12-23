@@ -12,9 +12,9 @@ $groupes = @(
     @{ T = 'Nettoyage'; L = 'temp|Fichiers temporaires', 'navig|Caches des navigateurs et de Discord', 'crash|Rapports de plantage',
         "minia|Miniatures de l'explorateur", 'logs|Journaux Windows', "amd|Restes d'installation AMD", 'wu|Téléchargements Windows Update',
         'corbeille|Vider la corbeille', 'cookies|Cookies (te déconnecte des sites)' }
-    @{ T = 'Optimisation'; L = 'dism|Composants Windows obsolètes (lent)', 'optim|Optimiser les SSD (TRIM)', 'sfc|Réparer les fichiers Windows (sfc, très lent)' }
+    @{ T = 'Optimisation'; L = 'dism|Composants Windows obsolètes (lent)', 'optim|Optimiser les SSD (TRIM)', 'sfc|Réparer Windows (sfc, très lent)' }
     @{ T = 'Mises à jour'; L = 'pilotes|Vérifier Windows Update et les pilotes', 'logiciels|Vérifier les logiciels (winget)' }
-    @{ T = 'Sécurité et santé'; L = 'antivirus|Analyse antivirus rapide', 'sante|Santé des disques, place libre, redémarrage' }
+    @{ T = 'Sécurité et santé'; L = 'antivirus|Analyse antivirus rapide', 'sante|Santé des disques, place libre' }
     @{ T = 'Internet'; L = 'dns|Tester les 20 DNS', 'dnsauto|Passer sur le DNS le plus rapide' }
 )
 $decoches = 'cookies', 'sfc', 'logiciels', 'dns', 'dnsauto'  # ce qui change des réglages, te déconnecte ou est très long : à activer toi-même
@@ -37,7 +37,7 @@ $cartes = foreach ($g in $groupes) {
 $rangs = foreach ($i in 0..2) { @"
 <CheckBox Name="L$i" Style="{StaticResource Ligne}"><DockPanel>
   <TextBlock Name="L${i}Gain" DockPanel.Dock="Right" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="24" VerticalAlignment="Center" Margin="22,0,0,0"/>
-  <Button Name="L${i}Liste" DockPanel.Dock="Right" Style="{StaticResource LienBtn}" Content="Voir la liste" VerticalAlignment="Center"/>
+  <Button Name="L${i}Liste" DockPanel.Dock="Right" Style="{StaticResource LienBtn}" Background="#1B444C" Foreground="#F3F8F6" Content="Voir la liste" VerticalAlignment="Center"/>
   <StackPanel VerticalAlignment="Center">
     <TextBlock Name="L${i}Nom" FontSize="25" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
     <TextBlock Name="L${i}Quoi" FontSize="18" Foreground="#BFD9D6" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
@@ -66,6 +66,14 @@ $xaml = @"
   <WindowChrome.WindowChrome><WindowChrome CaptionHeight="$([math]::Floor(56 * $echelle))" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
   <Window.Resources>
     <Style x:Key="Cadre"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="#F3F8F6" StrokeThickness="3" RadiusX="12" RadiusY="12" Margin="-4"/></ControlTemplate></Setter.Value></Setter></Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="12"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Grid Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="True">
+        <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0"/></Track.DecreaseRepeatButton>
+        <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0"/></Track.IncreaseRepeatButton>
+        <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="4" Background="#3C7A80" Margin="2,0"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      </Track></Grid></ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="Card" TargetType="Border">
       <Setter Property="Background" Value="#0B2529"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="20,13"/><Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
@@ -118,10 +126,10 @@ $xaml = @"
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Grid Background="Transparent">
           <Border CornerRadius="16" Background="#B4860F" Margin="0,10,0,0"/>
-          <Border x:Name="Face" CornerRadius="16" Background="#F5C945" BorderBrush="#F5C945" BorderThickness="4" Margin="0,0,0,10" Padding="44,0"><ContentPresenter VerticalAlignment="Center"/></Border>
+          <Border x:Name="Face" CornerRadius="16" Background="#F5C945" Margin="0,0,0,10" Padding="48,0"><ContentPresenter VerticalAlignment="Center"/></Border>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#FFD95F"/><Setter TargetName="Face" Property="BorderBrush" Value="#FFD95F"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#FFD95F"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Margin" Value="0,8,0,2"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
@@ -138,7 +146,7 @@ $xaml = @"
         </DockPanel></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsChecked" Value="True">
-            <Setter TargetName="Fond" Property="Background" Value="#25535C"/><Setter TargetName="Carre" Property="Background" Value="#F5C945"/><Setter TargetName="Carre" Property="BorderBrush" Value="#F5C945"/><Setter TargetName="Coche" Property="Visibility" Value="Visible"/>
+            <Setter TargetName="Fond" Property="Background" Value="#25535C"/><Setter TargetName="Carre" Property="Background" Value="#F5C945"/><Setter TargetName="Carre" Property="BorderThickness" Value="0"/><Setter TargetName="Coche" Property="Visibility" Value="Visible"/>
           </Trigger>
           <Trigger Property="Tag" Value="ici"><Setter TargetName="Fond" Property="Background" Value="#25535C"/><Setter TargetName="Carre" Property="BorderBrush" Value="#F5C945"/></Trigger>
           <Trigger Property="Tag" Value="rate"><Setter TargetName="Carre" Property="BorderBrush" Value="#F4A05D"/></Trigger>
@@ -453,7 +461,7 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
       <Button Name="Rien" Style="{DynamicResource Btn}" Content="Tout décocher" Margin="0,0,12,0"/>
       <TextBlock Name="Total" Foreground="#A9C6C4" VerticalAlignment="Center"/>
     </DockPanel>
-    <Border Style="{DynamicResource Card}" Margin="0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="Liste"/></ScrollViewer></Border>
+    <Border Style="{DynamicResource Card}" Margin="0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="Liste" Margin="0,0,14,0"/></ScrollViewer></Border>
   </DockPanel>
 </Window>
 '@)
@@ -463,7 +471,7 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
     if (-not $Recherche) { $c_Filtre.Visibility = 'Collapsed' }
     $gris = & $couleur '#A9C6C4'
     $niveaux = [bool]($items | Where-Object { $_.Niveau }); $groupe = ''  # Turbo : titres de groupe, texte vert ou orange
-    if ($niveaux) { $c_Tout.Content = 'Cocher les verts'; $c_Max.Visibility = 'Visible' }
+    if ($items | Where-Object Niveau -eq 'orange') { $c_Tout.Content = 'Cocher les verts'; $c_Max.Visibility = 'Visible' }
     foreach ($i in $items) {
         if ($i.Groupe -and $i.Groupe -ne $groupe) {
             $groupe = $i.Groupe
@@ -840,6 +848,7 @@ function Update-Choses {
             $c.Nom = Nb $v.Count 'mise à jour attend' 'mises à jour attendent'; $c.Gain = if ($o) { "$(Taille $o) à télécharger" } else { '' }
         }
         $i = $c.L; $el["L${i}Nom"].Text = $c.Nom; $el["L${i}Quoi"].Text = $c.Quoi; $el["L${i}Gain"].Text = $c.Gain
+        $el["L${i}Gain"].Visibility = if ($c.Gain) { 'Visible' } else { 'Collapsed' }
     }
     $n = @($script:choses | Where-Object { $el["L$($_.L)"].IsChecked }).Count
     $el.Gros.IsEnabled = $n -gt 0
@@ -867,7 +876,7 @@ function Start-Regler {
     foreach ($c in $script:file3) {
         $i = $c.L; $c.Plage = @((100 * $fait / $total), (100 * ($fait + $c.Poids) / $total)); $fait += $c.Poids
         $el["L$i"].IsChecked = $false; $el["L$i"].IsHitTestVisible = $el["L$i"].Focusable = $false
-        $el["L${i}Liste"].Visibility = 'Collapsed'; $el["L${i}Gain"].Text = 'Après'
+        $el["L${i}Liste"].Visibility = 'Collapsed'; $el["L${i}Gain"].Text = 'Après'; $el["L${i}Gain"].Visibility = 'Visible'
     }
     $el.LisTitre.Text = "On s'en occupe"; $el.LisSous.Text = "Tu n'as rien à faire. Laisse ton PC allumé."
     Set-Barre ''; Start-Chose
