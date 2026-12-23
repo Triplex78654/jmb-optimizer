@@ -358,6 +358,7 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
       <Button Name="Ok" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Background="#4ADE80" Foreground="#0E1116" FontWeight="Bold" Margin="8,0,0,0"/>
       <Button Name="Annuler" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Content="Annuler" Margin="0"/>
       <Button Name="Tout" Style="{DynamicResource Btn}" Content="Tout cocher" Margin="0,0,8,0"/>
+      <Button Name="Max" Style="{DynamicResource Btn}" Content="Mode MAX" Foreground="#FBBF24" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="Coche aussi les lignes orange, sauf les applis à désinstaller"/>
       <Button Name="Rien" Style="{DynamicResource Btn}" Content="Tout décocher" Margin="0,0,12,0"/>
       <TextBlock Name="Total" Foreground="#8B95A7" VerticalAlignment="Center"/>
     </DockPanel>
@@ -366,12 +367,12 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
 </Window>
 '@)
     $d.Resources.MergedDictionaries.Add($win.Resources); if ($win.IsLoaded) { $d.Owner = $win }; $d.Title = $titre; $script:dlg = $d
-    foreach ($n in 'Titre', 'Info', 'Filtre', 'Ok', 'Annuler', 'Tout', 'Rien', 'Total', 'Liste') { Set-Variable "c_$n" $d.FindName($n) -Scope Script }
+    foreach ($n in 'Titre', 'Info', 'Filtre', 'Ok', 'Annuler', 'Tout', 'Max', 'Rien', 'Total', 'Liste') { Set-Variable "c_$n" $d.FindName($n) -Scope Script }
     $c_Titre.Text = $titre; $c_Info.Text = $info; $c_Ok.Content = $bouton
     if (-not $Recherche) { $c_Filtre.Visibility = 'Collapsed' }
     $gris = & $couleur '#8B95A7'
     $niveaux = [bool]($items | Where-Object { $_.Niveau }); $groupe = ''  # Turbo : titres de groupe, texte vert ou orange
-    if ($niveaux) { $c_Tout.Content = 'Cocher les verts' }
+    if ($niveaux) { $c_Tout.Content = 'Cocher les verts'; $c_Max.Visibility = 'Visible' }
     foreach ($i in $items) {
         if ($i.Groupe -and $i.Groupe -ne $groupe) {
             $groupe = $i.Groupe
@@ -396,6 +397,11 @@ function Show-Choix([string]$titre, [string]$info, $items, [string]$bouton, [swi
         foreach ($cb in $c_Liste.Children) { $cb.Visibility = if (-not $f -or ($cb.Tag -and "$($cb.Tag.Texte) $($cb.Tag.Detail)".IndexOf($f, [StringComparison]::OrdinalIgnoreCase) -ge 0)) { 'Visible' } else { 'Collapsed' } }
     })
     $c_Tout.Add_Click({ foreach ($cb in $c_Liste.Children) { if ($cb.Tag -and $cb.Visibility -eq 'Visible' -and $cb.Tag.Niveau -ne 'orange') { $cb.IsChecked = $true } }; Update-Total })
+    $c_Max.Add_Click({  # tout ce qui se remet avec « Annuler le Turbo » : pas les applis désinstallées, ni les choix de sécurité en orange
+        foreach ($cb in $c_Liste.Children) { if ($cb.Tag -and $cb.Visibility -eq 'Visible' -and ($cb.Tag.Niveau -ne 'orange' -or $cb.Tag.Cat -notin 'appli', 'securite')) { $cb.IsChecked = $true } }
+        $c_Info.Text = 'Mode MAX : les lignes orange sont cochées aussi. Relis-les et décoche ce que tu utilises (OneDrive, logiciel de souris ou de clavier, VPN, impression, notifications des applis du Store). Tout se remet avec « Annuler le Turbo ».'
+        Update-Total
+    })
     $c_Rien.Add_Click({ foreach ($cb in $c_Liste.Children) { if ($cb.Tag) { $cb.IsChecked = $false } }; Update-Total })
     $c_Ok.Add_Click({ $script:dlg.DialogResult = $true })
     $c_Annuler.Add_Click({ $script:dlg.DialogResult = $false })
@@ -619,11 +625,12 @@ $turboTimer.Add_Tick({
     if ($script:turboMode -ne 'Scan') { $el.Status.Text = 'Terminé ! Redémarre ton PC pour que tout soit pris en compte.'; $el.Log.ScrollToEnd(); return }
     $scan = Import-Clixml "$dir\Turbo\scan.xml"
     $items = @($scan.Items | Where-Object { $_ })
-    if (-not $items) { $el.Status.Text = 'Rien à couper : ton PC est déjà au top.'; return }
-    $el.Status.Text = "$($items.Count) élément(s) trouvé(s). Le détail est dans l'activité."
+    $bilan = if ($scan.Avant) { "Depuis ton Turbo : $($scan.Avant.Processus) → $($scan.Mesure.Processus) processus, $(Taille $scan.Avant.Ram) → $(Taille $scan.Mesure.Ram) de RAM. " } else { '' }
+    if (-not $items) { $el.Status.Text = "${bilan}Rien à couper : ton PC est déjà au top."; return }
+    $el.Status.Text = "$bilan$($items.Count) élément(s) trouvé(s). Le détail est dans l'activité."
     $info = 'Vert = sans risque (déjà coché). Orange = ça dépend de toi, lis la ligne avant de cocher. Tout peut être remis avec « Annuler le Turbo », sauf les applis à réinstaller depuis le Store.'
     $choix = @(Show-Choix 'Turbo : choisis quoi changer' $info $items 'LANCER LE TURBO' -Recherche)
-    if (-not $choix) { $el.Status.Text = 'Turbo annulé, rien n''a été changé.'; return }
+    if (-not $choix) { $el.Status.Text = "${bilan}Rien n'a été changé."; return }
     $choix | Export-Clixml "$dir\Turbo\choix.xml" -Depth 6 -Encoding UTF8
     Start-Turbo 'Appliquer'
 })

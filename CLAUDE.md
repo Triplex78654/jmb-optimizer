@@ -21,4 +21,4 @@ Optimiseur de PC Windows en PowerShell, sans installation. Dépôt public, utili
 - `tests\Test-Turbo.ps1` : **change de vrais réglages** puis les remet. Seulement avec l'accord du propriétaire.
 
 ## Publication
-`.\Publier.ps1 <version> "<notes>"` : change `version.txt`, pousse et crée la release, que les utilisateurs reçoivent. Uniquement avec accord.
+`.\Publier.ps1 <version> "<notes>"` : change `version.txt`, pousse le tag, puis `.github/workflows/publier.yml` teste sur Windows et crée la release, que les utilisateurs reçoivent. Uniquement avec accord.

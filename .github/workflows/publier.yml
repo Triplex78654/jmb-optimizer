@@ -1,0 +1,30 @@
+# Un tag v1.2.3 poussé = tests sur un vrai Windows, puis release avec le zip. Un test raté = rien n'est publié.
+name: Publier
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  publier:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tests
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Turbo.ps1
+          if ($LASTEXITCODE) { throw 'tests ratés : rien n''est publié' }
+      - name: Zip et release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          if ("$(Get-Content version.txt)".Trim() -ne $v) { throw "version.txt ne correspond pas au tag v$v" }
+          Compress-Archive -Path Interface.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath JmbOptimizer.zip
+          git log -1 --format=%b | Set-Content notes.md -Encoding UTF8
+          gh release create "v$v" JmbOptimizer.zip --verify-tag --title "Jmb Optimizer $v" --notes-file notes.md
+          if ($LASTEXITCODE) { throw 'release refusée' }

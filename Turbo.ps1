@@ -169,6 +169,21 @@ function Find-Services {
     )
     if ($imprimante) { Add-Garde "Impression : tu as une imprimante installée" }
     else { $connus += @{ S = 'Spooler'; M = 'disabled'; T = 'Impression'; D = 'aucune imprimante trouvée ; coupe aussi « Imprimer en PDF »'; N = 'orange' } }
+    $xbox = "ne coche pas si tu joues avec l'appli Xbox ou le Game Pass"
+    $connus += @{ S = 'XblAuthManager'; M = 'disabled'; T = 'Connexion Xbox Live'; D = $xbox; N = 'orange' }, @{ S = 'XblGameSave'; M = 'disabled'; T = 'Sauvegardes Xbox Live'; D = $xbox; N = 'orange' },
+               @{ S = 'XboxNetApiSvc'; M = 'disabled'; T = 'Réseau Xbox Live'; D = $xbox; N = 'orange' }, @{ S = 'DusmSvc'; M = 'disabled'; T = 'Statistiques de consommation internet'; D = 'le compteur de données des Paramètres ne marchera plus'; N = 'orange' }
+    # Matériel absent = service inutile. Si la liste du matériel est illisible, on ne propose rien.
+    $pnp = @(Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue | Where-Object { $_.PNPClass -and $_.Present -ne $false } | ForEach-Object PNPClass | Sort-Object -Unique)
+    if ($pnp) {
+        if ($pnp -contains 'Bluetooth') { Add-Garde 'Bluetooth : ton PC en a un' }
+        else { foreach ($b in @('bthserv', 'Bluetooth'), @('BthAvctpSvc', 'Bluetooth (son)'), @('BTAGService', 'Bluetooth (micro)')) { $connus += @{ S = $b[0]; M = 'disabled'; T = $b[1]; D = 'aucun Bluetooth trouvé ; à remettre si tu branches une clé Bluetooth'; N = 'orange' } } }
+        if (-not $imprimante -and $pnp -notcontains 'Image') { $connus += @{ S = 'stisvc'; M = 'demand'; T = 'Scanner'; D = 'aucun scanner trouvé'; N = 'orange' } }
+    }
+    try {
+        $cartes = @(Get-NetAdapter -Physical -IncludeHidden -ErrorAction Stop)
+        if ($cartes | Where-Object { $_.NdisPhysicalMedium -in 1, 9 -or "$($_.PhysicalMediaType)" -match '802\.11|Wireless' }) { Add-Garde 'Wi-Fi : ton PC en a un' }
+        elseif ($cartes) { $connus += @{ S = 'WlanSvc'; M = 'disabled'; T = 'Wi-Fi'; D = 'aucune carte Wi-Fi trouvée ; à remettre si tu branches une clé Wi-Fi'; N = 'orange' } }
+    } catch {}
     $tous = @(Get-CimInstance Win32_Service)
     foreach ($c in $connus) {
         $s = $tous | Where-Object Name -eq $c.S
@@ -229,6 +244,29 @@ function Find-Windows {
     Add-Reglage fond vert 'p2p' "Envoi de mises à jour Windows à d'autres PC" 'tes mises à jour arrivent toujours, directement de Microsoft' (New-ActionReg "$pol\Windows\DeliveryOptimization" 'DODownloadMode' 0)
     Add-Reglage fond orange 'storefond' "Applis du Store en arrière-plan" 'coupe aussi leurs notifications (mail, alarmes, WhatsApp du Store...)' (New-ActionReg "$pol\Windows\AppPrivacy" 'LetAppsRunInBackground' 2)
 
+    # Depuis 2017, Windows donne un processus à chaque service dès 3,5 Go de RAM. Un seuil au-dessus de ta RAM les regroupe comme avant.
+    $ctl = 'HKLM:\SYSTEM\CurrentControlSet\Control'
+    $ko = [long]((Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue | Measure-Object Capacity -Sum).Sum / 1KB)
+    if (-not $ko) { $ko = [long]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1KB) }
+    $seuil = Read-Reg $ctl 'SvcHostSplitThresholdInKB'
+    $deja = $seuil.Existe -and ($seuil.Valeur -lt 0 -or $seuil.Valeur -ge $ko)  # négatif = seuil énorme mis par un autre outil
+    if (-not $deja -and $ko -gt 3670016 -and $ko -lt [int]::MaxValue) {
+        $nb = @($script:procs | Where-Object Nom -eq 'svchost').Count
+        Add-Reglage fond orange 'svchost' 'Regrouper les services Windows (beaucoup moins de processus)' "$nb processus svchost en ce moment · un peu de RAM en moins, mais pas de FPS en plus · si un service plante, ceux de son groupe s'arrêtent avec lui" (New-ActionReg $ctl 'SvcHostSplitThresholdInKB' $ko)
+    }
+    Add-Reglage fond orange 'rechercheweb' 'Résultats web dans la recherche du menu Démarrer' 'la recherche ne montre plus que tes applis, réglages et fichiers' (New-ActionReg 'HKCU:\Software\Policies\Microsoft\Windows\Explorer' 'DisableSearchBoxSuggestions' 1)
+    if (Test-RegEgal "$ctl\Session Manager\Power" 'HiberbootEnabled' 1) {
+        Add-Reglage fond orange 'arretcomplet' 'Démarrage rapide (pour un vrai arrêt complet)' "Windows repart de zéro à chaque allumage, ce qui évite des lenteurs et bugs qui s'accumulent ; l'allumage peut prendre quelques secondes de plus" (New-ActionReg "$ctl\Session Manager\Power" 'HiberbootEnabled' 0)
+    }
+
+    if ([Environment]::OSVersion.Version.Build -ge 22621) {  # option officielle de Windows 11 (Paramètres > Affichage > Graphiques)
+        $dx = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'; $v = "$((Read-Reg $dx 'DirectXUserGlobalSettings').Valeur)"
+        if ($v -notmatch 'SwapEffectUpgradeEnable=1') {  # les autres options de cette valeur (HDR auto, VRR) sont gardées
+            $v = (($v -replace 'SwapEffectUpgradeEnable=\d;?', '').TrimEnd(';') + ';SwapEffectUpgradeEnable=1;').TrimStart(';')
+            Add-Reglage jeux vert 'fenetre' 'Activer les optimisations pour les jeux en fenêtre' 'moins de latence dans les jeux DirectX 10 et 11 en fenêtré ou sans bordure' (New-ActionReg $dx 'DirectXUserGlobalSettings' $v 'String')
+        }
+    }
+    if (Test-RegEgal "$ctl\GraphicsDrivers" 'HwSchMode' 1) { Add-Reglage jeux orange 'hags' 'Activer la planification GPU accélérée' 'la carte graphique gère elle-même sa file d''attente ; annule si un jeu saccade après' (New-ActionReg "$ctl\GraphicsDrivers" 'HwSchMode' 2) }
     $dvr = "$cv\GameDVR"
     if (Test-RegEgal $dvr 'HistoricalCaptureEnabled' 1) { Add-Reglage jeux vert 'dvrfond' "Couper l'enregistrement Xbox permanent en fond" '« Enregistrer ce qui vient de se passer » ne marchera plus' (New-ActionReg $dvr 'HistoricalCaptureEnabled' 0) }
     Add-Reglage jeux orange 'dvr' 'Couper la capture vidéo de la Game Bar' "ne coche pas si tu fais des clips avec Win + Alt + R (AMD et NVIDIA ne sont pas concernés)" @((New-ActionReg $dvr 'AppCaptureEnabled' 0), (New-ActionReg 'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' 0))
@@ -243,7 +281,9 @@ function Find-Applis {
         'Microsoft.MicrosoftOfficeHub' = 'Microsoft 365 (raccourci, pas Word ni Excel)'; 'Microsoft.MicrosoftSolitaireCollection' = 'Solitaire'; 'Microsoft.MixedReality.Portal' = 'Réalité mixte'; 'Microsoft.People' = 'Contacts'
         'Microsoft.PowerAutomateDesktop' = 'Power Automate'; 'Microsoft.Todos' = 'To Do'; 'Microsoft.WindowsFeedbackHub' = 'Hub de commentaires'; 'Microsoft.WindowsMaps' = 'Cartes'; 'Microsoft.ZuneVideo' = 'Films et TV'
         'Microsoft.YourPhone' = 'Mobile connecté (lien avec ton téléphone)'; 'Microsoft.OutlookForWindows' = 'Outlook (nouveau)'; 'MSTeams' = 'Teams'; 'MicrosoftTeams' = 'Teams (perso)'; 'Microsoft.Copilot' = 'Copilot'
-        'Microsoft.549981C3F5F10' = 'Cortana'; 'Microsoft.SkypeApp' = 'Skype'; 'Microsoft.Windows.DevHome' = 'Dev Home'; '7EE7776C.LinkedInforWindows' = 'LinkedIn' }
+        'Microsoft.549981C3F5F10' = 'Cortana'; 'Microsoft.SkypeApp' = 'Skype'; 'Microsoft.Windows.DevHome' = 'Dev Home'; '7EE7776C.LinkedInforWindows' = 'LinkedIn'
+        'Microsoft.GamingApp' = 'Appli Xbox (garde-la si tu as le Game Pass)'; 'Microsoft.BingSearch' = 'Recherche Bing'; 'MicrosoftCorporationII.MicrosoftFamily' = 'Contrôle parental (Family)'; 'MicrosoftCorporationII.QuickAssist' = 'Assistance rapide'
+        'Microsoft.Microsoft3DViewer' = 'Visionneuse 3D'; 'Microsoft.MSPaint' = 'Paint 3D (pas Paint)'; 'Microsoft.Print3D' = 'Print 3D'; 'Microsoft.Messaging' = 'Messages'; 'Microsoft.OneConnect' = 'Forfaits mobiles'; 'Microsoft.Wallet' = 'Portefeuille' }
     try { $pk = @(Get-AppxPackage -ErrorAction Stop) } catch { "Applis préinstallées : pas lisibles ($($_.Exception.Message))"; return }
     foreach ($p in $pk | Where-Object { $noms.Contains($_.Name) -or $_.Name -like 'king.com.*' }) {
         $n = if ($noms.Contains($p.Name)) { $noms[$p.Name] } else { $p.Name -replace '^king\.com\.', '' }
@@ -346,12 +386,13 @@ function Find-Materiel {
 function Start-Scan {
     $etat = if (Test-Path $fEtat) { Import-Clixml $fEtat }
     $script:dejaCoupes = @($etat.Faits | Where-Object { $_ } | ForEach-Object Id)
-    $m = Get-Mesure
+    $m = Get-Mesure; $avant = $null
     Show-Mesure $m 'Maintenant'
     if ($etat.Mesure) {
         Show-Mesure $etat.Mesure 'Avant le Turbo'
         if ($m.Allume -lt $etat.Date) { "  Redémarre pour voir le vrai résultat." }
         else {
+            $avant = $etat.Mesure
             '  Gain : {0} de RAM, {1} processus' -f $(if ($etat.Mesure.Ram -ge $m.Ram) { Taille ($etat.Mesure.Ram - $m.Ram) } else { "aucun ($(Taille ($m.Ram - $etat.Mesure.Ram)) de plus)" }), ($etat.Mesure.Processus - $m.Processus)
             '  (compare avec les mêmes applis ouvertes, sinon ça ne veut rien dire)'
         }
@@ -369,7 +410,7 @@ function Start-Scan {
     }
     if ($script:gardes.Count) { "`nGardé exprès ($($script:gardes.Count)) :"; $script:gardes | Sort-Object | ForEach-Object { "  $_" } }
     $rang = @{ vert = 0; orange = 1 }
-    [pscustomobject]@{ Mesure = $m; Items = @($script:items | Sort-Object Groupe, { $rang[$_.Niveau] }, { -$_.Ram }, Texte) } | Export-Clixml $fScan -Depth 6 -Encoding UTF8
+    [pscustomobject]@{ Mesure = $m; Avant = $avant; Items = @($script:items | Sort-Object Groupe, { $rang[$_.Niveau] }, { -$_.Ram }, Texte) } | Export-Clixml $fScan -Depth 6 -Encoding UTF8
     "`n$($script:items.Count) élément(s) trouvé(s), rien n'a été changé."
 }
 
@@ -394,7 +435,12 @@ function Assert-Action($a, $avant, [bool]$retour) {
     $ok = switch ("$($a.T)") {
         'reg' {
             $p = "$($a.P)"
+            $exacts = @{ 'HKLM:\SYSTEM\CurrentControlSet\Control|SvcHostSplitThresholdInKB' = '^\d{7,10}$'; 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power|HiberbootEnabled' = '^0$'
+                         'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers|HwSchMode' = '^2$'; 'HKCU:\Software\Policies\Microsoft\Windows\Explorer|DisableSearchBoxSuggestions' = '^1$'
+                         'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences|DirectXUserGlobalSettings' = '^(\w+=\w+;)+$' }
+            $forme = $exacts["$p|$($a.N)"]
             if ($p -match '[\\/]\.\.?([\\/]|$)') { $false }
+            elseif ($forme) { "$($a.V)" -match $forme }
             elseif ($p -eq 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System') { $a.N -eq 'EnableLUA' -and "$($a.V)" -eq '1' -and -not $retour }
             else {
                 $permis = @(

@@ -31,6 +31,11 @@ Refuse @{ T = 'reg'; P = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'; 
 Refuse @{ T = 'reg'; P = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender'; N = 'DisableAntiSpyware'; V = 1; Type = 'DWord' } $null $false 'couper Defender par le registre'
 Refuse @{ T = 'reg'; P = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'; N = 'EnableLUA'; V = 0; Type = 'DWord' } $null $false "couper l'UAC"
 Refuse @{ T = 'appx'; Lieu = 'C:\Users\Public\virus' } @{} $true "installer une fausse appli en annulant"
+$ctl = 'HKLM:\SYSTEM\CurrentControlSet\Control'
+Refuse @{ T = 'reg'; P = $ctl; N = 'SvcHostSplitThresholdInKB'; V = 'x'; Type = 'String' } $null $false 'seuil de services invalide'
+Refuse @{ T = 'reg'; P = $ctl; N = 'BootDriverFlags'; V = 1; Type = 'DWord' } $null $false 'autre valeur système à côté du seuil'
+Refuse @{ T = 'reg'; P = "$ctl\DeviceGuard"; N = 'EnableVirtualizationBasedSecurity'; V = 0; Type = 'DWord' } $null $false 'couper la sécurité par virtualisation'
+Assert-Action @{ T = 'reg'; P = $ctl; N = 'SvcHostSplitThresholdInKB'; V = 33554432; Type = 'DWord' } $null $false; 'ok : seuil de services valide accepté'
 Refuse @{ T = 'commande'; V = 'calc' } $null $false 'action inventée'
 # Dossier piégé dans Temp : le nettoyage ne doit pas suivre le lien.
 $net = [Management.Automation.Language.Parser]::ParseFile("$racine\Nettoyage.ps1", [ref]$null, [ref]$null)
@@ -49,6 +54,8 @@ Verifie (($items | Where-Object Texte -eq 'Steam [test] *').Niveau -eq 'vert') '
 Verifie (-not ($items | Where-Object Texte -like '*Vanguard*') -and $sortie -match 'Riot Vanguard : anti-cheat') 'anti-cheat gardé'
 Verifie (($items | Where-Object Texte -eq 'TrucInconnu').Niveau -eq 'orange' -and -not ($items | Where-Object Texte -eq 'TrucInconnu').Coche) 'inconnu en orange, pas coché'
 Verifie (($items | Where-Object Texte -eq 'JmbTest').Niveau -eq 'orange') 'tâche trouvée'
+$sv = $items | Where-Object Id -eq 'svchost'
+Verifie ($sv.Niveau -eq 'orange' -and -not $sv.Coche -and $sv.Actions[0].V -gt 3670016) 'regroupement des services proposé, pas coché'
 Verifie (-not ($items | Where-Object { $_.Actions | Where-Object { $_.T -eq 'service' -and $_.S -match '^(WinDefend|mpssvc|wuauserv|BITS|Audiosrv|Dhcp|Dnscache|EventLog|RpcSs)$' } })) 'services vitaux jamais proposés'
 
 # Tout sauf : applis à désinstaller, et services tiers de la machine de test (ils la font tourner).
