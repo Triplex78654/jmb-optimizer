@@ -25,7 +25,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Compress-Archive -Path Interface.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md -DestinationPath JmbOptimizer.zip
+          Compress-Archive -Path Interface.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md, polices -DestinationPath JmbOptimizer.zip
       - name: Release
         shell: bash
         env:

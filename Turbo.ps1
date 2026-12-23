@@ -2,8 +2,9 @@
 # -Mode Scan      : ne change rien ; écrit Turbo\scan.xml (lu par Interface.ps1).
 # -Mode Appliquer : applique Turbo\choix.xml (ce que tu as coché). L'ancien réglage est écrit dans Turbo\etat.xml AVANT chaque changement.
 # -Mode Annuler   : remet tout ce qui est dans Turbo\etat.xml. Les protections réactivées restent actives.
+# -Mode Mesure    : ne change rien ; écrit Turbo\mesure.xml (avant / après le redémarrage).
 # Règle de sécurité : rien ici ne coupe Defender, le pare-feu, Windows Update, un anti-cheat ou les mises à jour des navigateurs.
-param([ValidateSet('Scan', 'Appliquer', 'Annuler')][string]$Mode = 'Scan')
+param([ValidateSet('Scan', 'Appliquer', 'Annuler', 'Mesure')][string]$Mode = 'Scan')
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $dossier = Join-Path $PSScriptRoot 'Turbo'
 $fScan = Join-Path $dossier 'scan.xml'; $fChoix = Join-Path $dossier 'choix.xml'; $fEtat = Join-Path $dossier 'etat.xml'
@@ -414,6 +415,12 @@ function Start-Scan {
     "`n$($script:items.Count) élément(s) trouvé(s), rien n'a été changé."
 }
 
+function Start-Mesurer {
+    $etat = Import-Clixml $fEtat; Pct 30
+    $m = Get-Mesure; Show-Mesure $etat.Mesure 'Avant le Turbo'; Show-Mesure $m 'Maintenant'
+    [pscustomobject]@{ Mesure = $m; Avant = $etat.Mesure } | Export-Clixml (Join-Path $dossier 'mesure.xml') -Depth 4 -Encoding UTF8
+}
+
 # ================= APPLIQUER / ANNULER =================
 function Set-ServiceMode([string]$s, [string]$mode) { $r = & sc.exe config $s start= $mode 2>&1; if ($LASTEXITCODE) { throw "refusé par Windows ($LASTEXITCODE)" } }
 function Get-Avant($a) {
@@ -563,7 +570,7 @@ $journal = Join-Path $dossier 'journal-turbo.txt'
 if ((Get-Item $journal -ErrorAction SilentlyContinue).Length -gt 1MB) { Remove-Item $journal }
 try { Start-Transcript $journal -Append | Out-Null } catch {}
 $code = 0
-try { switch ($Mode) { 'Scan' { Start-Scan } 'Appliquer' { Start-Appliquer } 'Annuler' { Start-Annuler } } }
+try { switch ($Mode) { 'Scan' { Start-Scan } 'Appliquer' { Start-Appliquer } 'Annuler' { Start-Annuler } 'Mesure' { Start-Mesurer } } }
 catch { "ERREUR : $($_.Exception.Message)"; $code = 1 }
 try { Stop-Transcript | Out-Null } catch {}
 exit $code
