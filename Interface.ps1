@@ -802,7 +802,7 @@ function Show-Trouve([bool]$turboOk) {
     $script:choses = @()
     if (Get-Coches 'verts') {
         $script:choses += @{ Id = 'prog'; Poids = 10; Fait = 'On coupe ce qui ne sert à rien'
-            Liste = { Select-Liste 'verts' 'Ce qui sera coupé ou réglé' 'Décoche ce que tu veux garder. Tout peut être remis ensuite.' } }
+            Liste = { Select-Liste 'verts' 'Ce qui sera coupé ou réglé' 'Décoche ce que tu veux garder. Tout se remet ensuite, sauf les protections rallumées, qui restent actives.' } }
     }
     if ($script:netOk -and $script:r.Go -ge 0.05) {
         $script:choses += @{ Id = 'fichiers'; Poids = 15; Fait = 'On supprime les fichiers inutiles'; Nom = 'Des fichiers inutiles prennent de la place'; Gain = '{0:N1} Go à libérer' -f $script:r.Go
@@ -1034,5 +1034,4 @@ $el.Maj.Add_Click({
 
 $win.Add_Closing({ if ($script:proc) { $_.Cancel = $true; $el.Status.Text = $el.BarreSous.Text = 'Attends la fin avant de fermer, sinon le travail serait coupé' } })
 
-if ($env:JMB_TEST) { . $env:JMB_TEST; return }
 [void]$win.ShowDialog()
