@@ -1,4 +1,4 @@
-# Bouton « Run workflow » (ou tag v1.2.3 poussé) = tests sur un vrai Windows, puis release avec le zip.
+# Bouton « Run workflow » (ou tag v1.2.3 poussé) = tests sur trois vrais Windows, puis release avec le zip.
 # Un test raté = rien n'est publié. Les notes sont le texte du dernier commit qui change version.txt.
 name: Publier
 on:
@@ -8,24 +8,22 @@ on:
 permissions:
   contents: write
 jobs:
-  publier:
+  tests:
     if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/tests.yml
+  publier:
+    needs: tests
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Tests
-        shell: powershell
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Turbo.ps1
-          if ($LASTEXITCODE) { throw 'Tests en échec : rien n''est publié.' }
       - name: Zip
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Compress-Archive -Path Interface.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md, polices -DestinationPath JmbOptimizer.zip
+          Compress-Archive -Path Interface.ps1, Installer.ps1, Nettoyage.ps1, Turbo.ps1, 'Jmb Optimizer.bat', icone.ico, version.txt, README.md, polices -DestinationPath JmbOptimizer.zip
       - name: Release
         shell: bash
         env:

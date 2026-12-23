@@ -1,11 +1,27 @@
 ﻿# Appli « Jmb Optimizer » en WPF (intégré à Windows, rien à installer). Le travail est fait par Nettoyage.ps1, dont la sortie s'affiche en direct.
+# -Desinstaller : appelé par « Applications installées » de Windows. -Nouveau : première ouverture après l'installation.
+param([switch]$Desinstaller, [switch]$Nouveau)
+$dir = $PSScriptRoot; $sys = [Environment]::SystemDirectory; $ps = "$sys\WindowsPowerShell\v1.0\powershell.exe"
+# Seulement les modules et les chemins réservés à l'administrateur : un module ou un programme piégé posé dans le dossier de l'utilisateur serait sinon lancé en administrateur.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+$env:PSModulePath = "$sys\WindowsPowerShell\v1.0\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"
+. "$dir\Installer.ps1"
+function Open-Appli([string]$d, [string]$plus = '', [switch]$Admin) {
+    $o = @{ FilePath = $ps; WindowStyle = 'Hidden'; ArgumentList = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$d\Interface.ps1`"$plus" }
+    if ($Admin) { $o.Verb = 'RunAs' }; Start-Process @o
+}
+# Déjà installée dans Program Files, même version ou plus récente : c'est elle qu'on ouvre, même en cliquant dans l'ancien dossier.
+$protege = Get-DossierProtege; $installee = Test-Path -LiteralPath "$protege\Interface.ps1"
+$cible = if ($installee -and (Get-VersionDe $protege) -ge (Get-VersionDe $dir)) { $protege } else { $dir }
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $admin) {
-    try { Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" } catch {}  # UAC refusé : on ne fait rien
-    exit
+if (-not $admin) { try { Open-Appli $cible $(if ($Desinstaller) { ' -Desinstaller' }) -Admin } catch {}; exit }  # UAC refusé : on ne fait rien
+if ($Desinstaller) { Uninstall-Appli; exit }
+if ($cible -ne $dir) { Open-Appli $cible; exit }
+if ($dir -ne $protege) {
+    try { Install-Appli $dir; Open-Appli $protege $(if (-not $installee) { ' -Nouveau' }); exit }
+    catch { $pasInstallee = $_.Exception.Message }  # copie impossible : l'appli marche quand même depuis ce dossier
 }
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-$dir = $PSScriptRoot
 
 # Options de « NETTOYER » : "id|libellé" (id = ce que comprend Nettoyage.ps1 -Choix).
 $groupes = @(
@@ -33,8 +49,8 @@ $cartes = foreach ($g in $groupes) {
 </StackPanel></Border>
 "@
 }
-# Écran simple : 3 lignes au plus (programmes, fichiers, mises à jour), et 2 comparaisons avant / après.
-$rangs = foreach ($i in 0..2) { @"
+# Écran simple : 4 lignes au plus (programmes, fichiers, mises à jour, conseil à faire soi-même), et 2 comparaisons avant / après.
+$rangs = foreach ($i in 0..3) { @"
 <CheckBox Name="L$i" Style="{StaticResource Ligne}"><DockPanel>
   <TextBlock Name="L${i}Gain" DockPanel.Dock="Right" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="24" VerticalAlignment="Center" Margin="22,0,0,0"/>
   <Button Name="L${i}Liste" DockPanel.Dock="Right" Style="{StaticResource LienBtn}" Background="#1B444C" Foreground="#F3F8F6" Content="Voir la liste" VerticalAlignment="Center"/>
@@ -135,13 +151,14 @@ $xaml = @"
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <!-- Une chose à régler. Tag : « ici » = en cours, « rate » = pas pu. -->
+    <!-- Une chose à régler. Tag : « ici » = en cours, « rate » = pas pu, « conseil » = à faire soi-même (pas de case). -->
     <Style x:Key="Ligne" TargetType="CheckBox">
       <Setter Property="Height" Value="108"/><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#F3F8F6"/><Setter Property="FocusVisualStyle" Value="{StaticResource Cadre}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
         <Border x:Name="Fond" Background="#183E46" BorderBrush="Transparent" BorderThickness="2" CornerRadius="12" Padding="26,0"><DockPanel>
           <Border x:Name="Carre" DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="6" BorderThickness="3" BorderBrush="#7FA3A3" Background="Transparent" VerticalAlignment="Center" Margin="0,0,26,0">
-            <Path x:Name="Coche" Visibility="Collapsed" Data="M0,7 L6,13 L17,0" Stroke="#0B2226" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+            <Grid><Path x:Name="Coche" Visibility="Collapsed" Data="M0,7 L6,13 L17,0" Stroke="#0B2226" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Path x:Name="Excl" Visibility="Collapsed" Data="M0,0 L0,13 M0,20 L0,20.1" Stroke="#F5C945" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border>
           <ContentPresenter/>
         </DockPanel></Border>
         <ControlTemplate.Triggers>
@@ -149,6 +166,7 @@ $xaml = @"
             <Setter TargetName="Fond" Property="Background" Value="#25535C"/><Setter TargetName="Carre" Property="Background" Value="#F5C945"/><Setter TargetName="Carre" Property="BorderThickness" Value="0"/><Setter TargetName="Coche" Property="Visibility" Value="Visible"/>
           </Trigger>
           <Trigger Property="Tag" Value="ici"><Setter TargetName="Fond" Property="Background" Value="#25535C"/><Setter TargetName="Carre" Property="BorderBrush" Value="#F5C945"/></Trigger>
+          <Trigger Property="Tag" Value="conseil"><Setter TargetName="Carre" Property="BorderBrush" Value="Transparent"/><Setter TargetName="Excl" Property="Visibility" Value="Visible"/></Trigger>
           <Trigger Property="Tag" Value="rate"><Setter TargetName="Carre" Property="BorderBrush" Value="#F4A05D"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -193,8 +211,15 @@ $xaml = @"
 
       <StackPanel Name="PListe" Margin="0,14,0,0" Visibility="Collapsed">
         <TextBlock Name="LisTitre" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="52" LineHeight="60" LineStackingStrategy="BlockLineHeight"/>
-        <TextBlock Name="LisSous" FontSize="20" Foreground="#BFD9D6" Margin="0,4,0,22"/>
+        <TextBlock Name="LisSous" FontSize="20" Foreground="#BFD9D6" TextWrapping="Wrap" Margin="0,4,0,20"/>
 $($rangs -join "`n")
+      </StackPanel>
+
+      <!-- Marche à suivre pour ce que l'appli ne peut pas faire à ta place (RAM, écran...) -->
+      <StackPanel Name="PGuide" Margin="0,14,0,0" Visibility="Collapsed">
+        <TextBlock Name="GuTitre" FontFamily="{DynamicResource Titre}" FontWeight="SemiBold" FontSize="52" LineHeight="60" LineStackingStrategy="BlockLineHeight"/>
+        <TextBlock Name="GuQuoi" FontSize="20" Foreground="#BFD9D6" TextWrapping="Wrap" Margin="0,4,0,20"/>
+        <StackPanel Name="GuEtapes"/>
       </StackPanel>
 
       <StackPanel Name="PApres" Margin="0,14,0,0" Visibility="Collapsed">
@@ -246,6 +271,7 @@ $($cartes[2..4] -join "`n")
       </StackPanel>
 
       <DockPanel Grid.Row="2" Grid.ColumnSpan="3">
+        <Button Name="Arret" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Arrêter" FontSize="17" Padding="22,14" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="Finit l'étape en cours, puis s'arrête."/>
         <Button Name="Lancer" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Lancer ce qui est coché" Background="#F5C945" Foreground="#0B2226" FontSize="17" FontWeight="Bold" Padding="22,14" Margin="8,0,0,0"/>
         <Button Name="Analyse" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Analyser" FontSize="17" Padding="22,14" Margin="12,0,0,0" ToolTip="Montre ce qui peut être nettoyé, sans rien changer."/>
         <StackPanel VerticalAlignment="Center">
@@ -273,6 +299,7 @@ $($cartes[2..4] -join "`n")
           <Button Name="GrosFichiers" Style="{StaticResource Btn}" Content="Gros fichiers" Padding="4,10"/>
           <Button Name="Demarrage" Style="{StaticResource Btn}" Content="Programmes au démarrage" FontSize="13" Padding="2,10"/>
           <Button Name="Journal" Style="{StaticResource Btn}" Content="Voir le journal" Padding="4,10"/>
+          <Button Name="Restaurer" Style="{StaticResource Btn}" Content="Restauration Windows" FontSize="13" Padding="2,10" ToolTip="Ouvre l'outil de Windows pour revenir à un point de restauration : annule aussi les mises à jour et les pilotes."/>
         </UniformGrid>
         <Border DockPanel.Dock="Top" Style="{StaticResource Card}"><StackPanel>
           <Grid Margin="0,2"><TextBlock Text="Fichiers inutiles" Style="{StaticResource Muted}"/><TextBlock Name="TJunk" Style="{StaticResource Fait}"/></Grid>
@@ -305,33 +332,36 @@ $win.Resources.Add('Texte', [Windows.Media.FontFamily]::new([Uri]"$dir\polices\"
 if (Test-Path "$dir\icone.ico") { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$dir\icone.ico", 'None', 'OnLoad') }
 $el = @{}
 foreach ($n in 'Maj', 'Version', 'Lien', 'Min', 'Close', 'AvBarre', 'Spinner', 'Score', 'ScoreLabel', 'Analyse', 'Lancer', 'ToutMaj', 'Status', 'Boost', 'BoostInfo', 'Cpu', 'Gpu', 'Ram', 'Disk',
-               'TJunk', 'TDrv', 'TDns', 'TVir', 'Demarrage', 'Desinstaller', 'GrosFichiers', 'Journal', 'Log', 'Turbo', 'AnnulerTurbo',
-               'VueSimple', 'VueAvancee', 'PAccueil', 'AccTitre', 'AccSous', 'Etapes', 'PListe', 'LisTitre', 'LisSous', 'PApres', 'ApTitre', 'ApNote',
+               'TJunk', 'TDrv', 'TDns', 'TVir', 'Demarrage', 'Desinstaller', 'GrosFichiers', 'Journal', 'Restaurer', 'Arret', 'Log', 'Turbo', 'AnnulerTurbo',
+               'VueSimple', 'VueAvancee', 'PAccueil', 'AccTitre', 'AccSous', 'Etapes', 'PListe', 'LisTitre', 'LisSous', 'PGuide', 'GuTitre', 'GuQuoi', 'GuEtapes', 'PApres', 'ApTitre', 'ApNote',
                'Gros', 'GrosTitre', 'GrosSous', 'GrosIcone', 'Barre', 'BarreFond', 'BarreTitre', 'BarreSous') { $el[$n] = $win.FindName($n) }
-foreach ($i in 0..2) { foreach ($n in '', 'Nom', 'Quoi', 'Gain', 'Liste') { $el["L$i$n"] = $win.FindName("L$i$n") } }
+foreach ($i in 0..3) { foreach ($n in '', 'Nom', 'Quoi', 'Gain', 'Liste') { $el["L$i$n"] = $win.FindName("L$i$n") } }
 foreach ($i in 0..1) { foreach ($n in '', 'Nom', 'Barre0', 'Val0', 'Barre1', 'Val1') { $el["A$i$n"] = $win.FindName("A$i$n") } }
 $cases = foreach ($g in $groupes) { foreach ($l in $g.L) { $win.FindName('opt_' + ($l -split '\|')[0]) } }
 $couleur = { param($hex) (New-Object Windows.Media.BrushConverter).ConvertFromString($hex) }
 
-# --- Infos du PC
-$el.Cpu.Text = 'Processeur : ' + ((Get-CimInstance Win32_Processor).Name -replace '\s+\d+-Core Processor', '').Trim()
-$el.Gpu.Text = 'Carte graphique : ' + (Get-CimInstance Win32_VideoController | Where-Object Name -notmatch 'Parsec|Virtual|Basic|Remote' | Select-Object -First 1).Name
-$el.Ram.Text = 'Mémoire : {0} Go' -f [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
-$c = Get-Volume C
-$el.Disk.Text = 'Disque C : {0:N0} Go libres sur {1:N0} Go' -f ($c.SizeRemaining / 1GB), ($c.Size / 1GB)
-
 # --- Mode Boost : mode d'alimentation « Performances optimales » (ou « Haute performance »), sinon « Utilisation normale ».
-$plans = powercfg /list
-$normal = '381b4222-f694-41f0-9685-ff5bb260df2e'
-$boostGuid = if ("$plans" -match '([0-9a-f-]{36})\s+\((Performances optimales|Ultimate Performance)\)') { $Matches[1] }
-if (-not $boostGuid) { $boostGuid = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c' }  # Haute performance, présent partout
 function Update-Boost {
     $actif = (powercfg /getactivescheme) -replace '.*\(([^)]+)\).*', '$1'
     $el.BoostInfo.Text = "Alimentation : $actif. Activé, le processeur reste à pleine vitesse (jeux plus fluides, un peu plus de consommation)."
 }
-$el.Boost.IsChecked = (powercfg /getactivescheme) -notmatch "$normal|a1841308-3541-4fab-bc81-f71556f20b4a"
-Update-Boost
-$el.Boost.Add_Click({ powercfg /setactive $(if ($el.Boost.IsChecked) { $boostGuid } else { $normal }); Update-Boost })
+# Infos du PC et mode d'alimentation : lus à la première ouverture des options avancées, pour que l'appli s'ouvre plus vite.
+$script:avanceesPret = $false
+function Initialize-Avancees {
+    if ($script:avanceesPret) { return }; $script:avanceesPret = $true
+    $el.Cpu.Text = 'Processeur : ' + ((Get-CimInstance Win32_Processor).Name -replace '\s+\d+-Core Processor', '').Trim()
+    $el.Gpu.Text = 'Carte graphique : ' + (Get-CimInstance Win32_VideoController | Where-Object Name -notmatch 'Parsec|Virtual|Basic|Remote' | Select-Object -First 1).Name
+    $el.Ram.Text = 'Mémoire : {0} Go' -f [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+    $c = Get-Volume C
+    $el.Disk.Text = 'Disque C : {0:N0} Go libres sur {1:N0} Go' -f ($c.SizeRemaining / 1GB), ($c.Size / 1GB)
+    $plans = powercfg /list
+    $script:normal = '381b4222-f694-41f0-9685-ff5bb260df2e'
+    $script:boostGuid = if ("$plans" -match '([0-9a-f-]{36})\s+\((Performances optimales|Ultimate Performance)\)') { $Matches[1] }
+    if (-not $script:boostGuid) { $script:boostGuid = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c' }  # Haute performance, présent partout
+    $el.Boost.IsChecked = (powercfg /getactivescheme) -notmatch "$normal|a1841308-3541-4fab-bc81-f71556f20b4a"
+    Update-Boost
+    $el.Boost.Add_Click({ powercfg /setactive $(if ($el.Boost.IsChecked) { $boostGuid } else { $normal }); Update-Boost })
+}
 
 # --- Lancement de Nettoyage.ps1 et lecture de sa sortie en direct
 $script:proc = $null
@@ -339,6 +369,33 @@ $timer = New-Object Windows.Threading.DispatcherTimer -Property @{ Interval = [T
 $anim = New-Object Windows.Threading.DispatcherTimer -Property @{ Interval = [TimeSpan]::FromMilliseconds(15) }
 
 function Set-Ring([double]$pct) { $el.AvBarre.Width = 3.3 * $pct; Set-Avance $pct }  # avancement, sur les deux écrans
+
+# Boutons bloqués pendant un travail ; « Arrêter » prend la place de « Lancer ».
+function Set-Occupe([bool]$oui, [bool]$stop = $true) {
+    $el.Spinner.Visibility = if ($oui) { 'Visible' } else { 'Collapsed' }
+    foreach ($b in 'Analyse', 'Lancer', 'ToutMaj', 'Turbo', 'AnnulerTurbo') { $el[$b].IsEnabled = -not $oui }
+    foreach ($x in $cases) { $x.IsEnabled = -not $oui }
+    $el.Arret.IsEnabled = $true
+    $el.Arret.Visibility = if ($oui -and $stop) { 'Visible' } else { 'Collapsed' }; $el.Lancer.Visibility = if ($oui -and $stop) { 'Collapsed' } else { 'Visible' }
+}
+# « Arrêter » : une analyse ne change rien, on la coupe net. Sinon arret.flag demande au script de finir l'étape en cours puis de s'arrêter.
+$fArret = "$dir\arret.flag"; $script:arret = $false; $script:sansRisque = $true; $script:stopPossible = $true
+function Reset-Arret([bool]$sansRisque, [bool]$stop = $true) { $script:arret = $false; $script:sansRisque = $sansRisque; $script:stopPossible = $stop; Remove-Item -LiteralPath $fArret -ErrorAction SilentlyContinue }
+function Stop-Travail {
+    if (-not $script:proc -or $script:arret -or -not $script:stopPossible) { return }
+    $script:arret = $true; $el.Arret.IsEnabled = $false; if ($el.VueSimple.Visibility -eq 'Visible') { Set-Lien '' }
+    if ($script:sansRisque) { $null = & "$sys\taskkill.exe" /PID $script:proc.Id /T /F 2>&1 }
+    else { Set-Content -LiteralPath $fArret 'x'; $el.Status.Text = $el.BarreSous.Text = "On finit l'étape en cours, puis on s'arrête" }
+}
+# Fin d'un travail arrêté. $false = rien à faire de spécial (pas arrêté, ou écran simple en train de régler : Start-Chose s'en occupe).
+function Complete-Arret {
+    Remove-Item -LiteralPath $fArret -ErrorAction SilentlyContinue
+    if (-not $script:arret -or ($script:suite -and -not $script:sansRisque)) { return $false }
+    $script:arret = $false; $script:apres = $null; Set-Ring 0; $el.Score.Text = ''; $el.ScoreLabel.Text = 'Arrêté'
+    $el.Status.Text = if ($script:sansRisque) { "Rien n'a été changé." } else { 'Ce qui était déjà fait reste fait.' }
+    if ($script:suite) { $script:suite = $null; Show-Accueil 'Arrêté.' "Rien n'a été changé. Tu peux recommencer quand tu veux." }
+    $true
+}
 $anim.Add_Tick({
     $script:affiche = [math]::Min($script:affiche + 1, $script:note)
     $el.Score.Text = $script:affiche; Set-Ring $script:affiche
@@ -358,15 +415,14 @@ function Start-Tache([string]$ids, [bool]$sim, [string]$sel = '') {
     # Une analyse qui vérifie pilotes ET logiciels remplit la liste de « Tout mettre à jour » ; une installation la rend périmée.
     $script:collecte = $sim -and 'pilotes' -in $etapes -and 'logiciels' -in $etapes; $script:installe = [bool]$sel
     if ($script:collecte) { $script:majListe.Clear() }
-    $anim.Stop(); Set-Ring 0
-    $psi = New-Object Diagnostics.ProcessStartInfo 'powershell.exe'
+    $anim.Stop(); Set-Ring 0; Reset-Arret $sim
+    $psi = New-Object Diagnostics.ProcessStartInfo $ps
     $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\Nettoyage.ps1`" -Fenetre -Choix $ids" + $(if ($sim) { ' -Simulation' }) + $(if ($sel) { " -Selection `"$sel`"" })
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
-    $script:sim = $sim; $script:r = @{ Go = 0.0; Drv = 0; Vir = 0; Logi = 0; DnsLent = $false; Reboot = $false; Disque = $false }; $script:dnsSuivant = $false
+    $script:sim = $sim; $script:r = @{ Go = 0.0; Drv = 0; Vir = 0; Logi = 0; DnsLent = $false; Reboot = $false; Disque = $false; Illisible = $false; Bons = 0; Rates = 0 }; $script:dnsSuivant = $false
     $script:proc = [Diagnostics.Process]::Start($psi); $script:finiA = $null
     $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
-    $el.Log.Clear(); $el.Spinner.Visibility = 'Visible'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $false
-    foreach ($x in $cases) { $x.IsEnabled = $false }
+    $el.Log.Clear(); Set-Occupe $true
     $el.Status.Text = if ($sim) { 'Analyse en cours… (environ 1 minute)' } else { 'Nettoyage en cours… ne ferme pas l''appli.' }
     $el.Score.Text = '0%'; $el.ScoreLabel.Text = if ($sim) { 'Analyse' } else { 'En cours' }
     $timer.Start()
@@ -381,6 +437,8 @@ function Read-Ligne([string]$l) {
         $a = $l -split '\|', 5
         if ($script:collecte) { [void]$script:majListe.Add([pscustomobject]@{ Genre = $a[1]; Id = $a[2]; Nom = $a[3]; Octets = [double]("0$($a[4])" -replace ',', '.') }) }
     }
+    elseif ($l -match '^##bilan\|(\d+)\|(\d+)') { $script:r.Bons = [int]$Matches[1]; $script:r.Rates = [int]$Matches[2] }
+    elseif ($l -eq '##illisible') { $script:r.Illisible = $true; $el.TDrv.Text = 'Pas pu lire'; $el.TDrv.Foreground = & $couleur '#F4A05D' }
     elseif ($l -match '^=== Libéré : ([\d\s,\.]+) Go') { $script:r.Go = [double](($Matches[1] -replace '\s', '') -replace ',', '.'); $el.TJunk.Text = '{0:N2} Go' -f $script:r.Go }
     elseif ($l -match '^(\d+) mise\(s\) à jour Windows') { $script:r.Drv = [int]$Matches[1]; Update-TMaj }
     elseif ($l -match '^(\d+) logiciel\(s\) à mettre à jour') { $script:r.Logi = [int]$Matches[1]; Update-TMaj }  # seulement ceux à version connue
@@ -404,7 +462,12 @@ $timer.Add_Tick({
         # Fin de la sortie ($null) ou lecture en échec (IsFaulted) : on arrête de lire, sinon la boucle tournerait sans fin.
         if ($script:lecture.Status -ne 'RanToCompletion' -or $null -eq $script:lecture.Result) { $script:lecture = $null; break }
         $ligne = $script:lecture.Result
-        if ($ligne -like '@@*') {  # étape finie : on avance le pourcentage, sans l'afficher dans l'activité
+        if ($ligne -like '@@pas|*') {  # avancement à l'intérieur d'une étape : @@pas|étape|%|texte|ID du logiciel
+            $a = $ligne -split '\|', 5
+            $pct = [math]::Min(99, [int](100 * ($script:poidsFait + $poids[$a[1]] * [double]$a[2] / 100) / $script:poidsTotal)); $el.Score.Text = "$pct%"; Set-Ring $pct
+            $nom = "$(($script:majListe | Where-Object Id -eq $a[4] | Select-Object -First 1).Nom)" -replace ' \S+ → .*$', ''
+            if (-not $script:arret) { $el.Status.Text = $el.BarreSous.Text = $a[3] + $(if ($nom) { " : $nom" }) }
+        } elseif ($ligne -like '@@*') {  # étape finie : on avance le pourcentage, sans l'afficher dans l'activité
             $script:poidsFait += [int]$poids[$ligne.Substring(2)]
             $pct = [math]::Min(99, [int](100 * $script:poidsFait / $script:poidsTotal))  # 100 % seulement quand le script est vraiment fini
             $el.Score.Text = "$pct%"; Set-Ring $pct
@@ -425,18 +488,18 @@ $timer.Add_Tick({
         if (((Get-Date) - $script:finiA).TotalSeconds -lt 2) { return }  # laisse le temps de lire les dernières lignes
     }
     $timer.Stop(); $ok = $script:proc.ExitCode -eq 0; $script:proc = $null; $script:lecture = $null; $script:finiA = $null
-    $el.Spinner.Visibility = 'Collapsed'; $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $true
+    Set-Occupe $false
+    if ($script:installe) { $script:majPret = $false; $el.ToutMaj.Content = 'Tout mettre à jour' }
+    if (Complete-Arret) { return }
     if ($script:collecte) {
         $script:majPret = $true
-        $el.ToutMaj.Content = if ($script:majListe.Count) { "Mettre à jour ($($script:majListe.Count))" } else { 'Tout est à jour' }
+        $el.ToutMaj.Content = if ($script:majListe.Count) { "Mettre à jour ($($script:majListe.Count))" } elseif ($script:r.Illisible) { $script:majPret = $false; 'Tout mettre à jour' } else { 'Tout est à jour' }
     }
-    if ($script:installe) { $script:majPret = $false; $el.ToutMaj.Content = 'Tout mettre à jour' }
-    foreach ($x in $cases) { $x.IsEnabled = $true }
     # Note de santé : fichiers inutiles (seulement à l'analyse), mises à jour en retard, DNS pas optimal, menaces, disque malade, redémarrage en attente.
     $go = if ($script:sim) { $script:r.Go } else { 0 }
     $script:note = [int][math]::Max(0, 100 - [math]::Min(35, $go * 10) - [math]::Min(25, ($script:r.Drv + $script:r.Logi) * 2) - $(if ($script:r.DnsLent) { 10 } else { 0 }) - 30 * $script:r.Vir - $(if ($script:r.Disque) { 40 } else { 0 }) - $(if ($script:r.Reboot) { 5 } else { 0 }))
     $el.ScoreLabel.Text = if ($script:note -ge 90) { 'Excellent' } elseif ($script:note -ge 75) { 'Bon état' } elseif ($script:note -ge 50) { 'À optimiser' } else { 'À nettoyer vite' }
-    $el.Status.Text = if ($script:sim) { 'Analyse terminée. Appuie sur « Lancer ce qui est coché ».' } else { 'Terminé !' }
+    $el.Status.Text = if ($script:sim) { 'Analyse terminée. Appuie sur « Lancer ce qui est coché ».' } elseif ($script:r.Rates) { "$($script:r.Bons) mise(s) à jour faite(s), $($script:r.Rates) ratée(s). Ferme tes logiciels et réessaie." } else { 'Terminé !' }
     if ($script:suite) { $s = $script:suite; $script:suite = $null; & $s $ok; return }  # écran simple : étape suivante
     $script:affiche = 0; $anim.Start()
     if ($enBas) { $el.Log.ScrollToEnd() }
@@ -519,7 +582,7 @@ function Get-ItemsMaj {
 }
 $infoMaj = 'Décoche ce que tu ne veux pas installer. Ferme les logiciels concernés avant (sinon leur mise à jour peut échouer).'
 function Show-ChoixMaj {
-    if (-not $script:majListe.Count) { $el.Status.Text = 'Tout est à jour.'; return }
+    if (-not $script:majListe.Count) { $el.Status.Text = if ($script:r.Illisible) { "Les logiciels n'ont pas pu être vérifiés. Réessaie, ou passe par le Microsoft Store." } else { 'Tout est à jour.' }; return }
     $choix = @(Show-Choix 'Choisis les mises à jour' $infoMaj @(Get-ItemsMaj) 'METTRE À JOUR' -Recherche)
     if ($choix) { Start-Tache 'majpilotes,logiciels' $false (($choix | ForEach-Object Valeur) -join ',') }
 }
@@ -569,7 +632,7 @@ $el.GrosFichiers.Add_Click({
 $cleUninstall = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
 function Get-Programmes {
     Get-ItemProperty $cleUninstall -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -and $_.UninstallString -and $_.SystemComponent -ne 1 -and -not $_.ParentKeyName -and -not $_.ReleaseType } | Sort-Object DisplayName -Unique
+        Where-Object { $_.DisplayName -and $_.UninstallString -and $_.SystemComponent -ne 1 -and -not $_.ParentKeyName -and -not $_.ReleaseType -and $_.PSChildName -ne 'JmbOptimizer' } | Sort-Object DisplayName -Unique
 }
 $desTimer = New-Object Windows.Threading.DispatcherTimer -Property @{ Interval = [TimeSpan]::FromSeconds(1) }
 $desTimer.Add_Tick({ if (-not (Test-Path -LiteralPath $script:prog.PSPath)) { Find-Restes } })  # entrée disparue = désinstalleur fini
@@ -702,12 +765,13 @@ Update-Turbo
 $turboTimer = New-Object Windows.Threading.DispatcherTimer -Property @{ Interval = [TimeSpan]::FromMilliseconds(120) }
 function Start-Turbo([string]$mode) {
     if ($script:proc -or $script:job -or $script:prog) { $el.Status.Text = 'Attends la fin de ce qui est en cours.'; return }
-    $psi = New-Object Diagnostics.ProcessStartInfo 'powershell.exe'
+    Reset-Arret ($mode -in 'Scan', 'Mesure') ($mode -ne 'Annuler')
+    $psi = New-Object Diagnostics.ProcessStartInfo $ps
     $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\Turbo.ps1`" -Mode $mode"
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
     $anim.Stop(); $script:turboMode = $mode
     $script:proc = [Diagnostics.Process]::Start($psi); $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
-    $el.Log.Clear(); $el.Spinner.Visibility = 'Visible'; $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $false
+    $el.Log.Clear(); Set-Occupe $true $script:stopPossible
     Set-Ring 0; $el.Score.Text = '0%'; $el.ScoreLabel.Text = 'Turbo'
     $el.Status.Text = switch ($mode) { 'Scan' { 'Analyse complète du PC… (1 à 2 minutes, rien n''est changé)' } 'Appliquer' { 'Turbo en cours… ne ferme pas l''appli.' } default { 'Remise des réglages d''avant…' } }
     $turboTimer.Start()
@@ -716,13 +780,13 @@ $turboTimer.Add_Tick({
     while ($script:lecture -and $script:lecture.IsCompleted) {
         if ($script:lecture.Status -ne 'RanToCompletion' -or $null -eq $script:lecture.Result) { $script:lecture = $null; break }
         $ligne = $script:lecture.Result
-        if ($ligne -match '^@@(\d+)$') { $el.Score.Text = "$($Matches[1])%"; Set-Ring ([int]$Matches[1]) } else { $el.Log.AppendText("$ligne`n") }
+        if ($ligne -match '^@@(\d+)$') { $el.Score.Text = "$($Matches[1])%"; Set-Ring ([int]$Matches[1]) } else { $el.Log.AppendText("$ligne`n"); if ($ligne -match '^  Fait : (.+)' -and -not $script:arret) { $el.BarreSous.Text = "Fait : $($Matches[1])" } }
         $script:lecture = $script:proc.StandardOutput.ReadLineAsync()
     }
     if ($script:lecture -or -not $script:proc.HasExited) { return }
     $turboTimer.Stop(); $rate = $script:proc.ExitCode -ne 0; $script:proc = $null
-    $el.Spinner.Visibility = 'Collapsed'; $el.Turbo.IsEnabled = $el.AnnulerTurbo.IsEnabled = $el.Analyse.IsEnabled = $el.Lancer.IsEnabled = $el.ToutMaj.IsEnabled = $true
-    Update-Turbo
+    Set-Occupe $false; Update-Turbo
+    if (Complete-Arret) { return }
     if ($script:suite) { $s = $script:suite; $script:suite = $null; & $s (-not $rate); return }  # écran simple : étape suivante
     if ($rate) { $el.Score.Text = '!'; $el.Status.Text = 'Le Turbo s''est arrêté sur une erreur : regarde l''activité.'; return }
     Set-Ring 100; $el.Score.Text = 'OK'
@@ -750,16 +814,17 @@ $rapide = 'temp,navig,crash,minia,logs,amd'
 $icones = @{ fleche = 'M10,38 L64,38 M42,14 L66,38 L42,62'; redemarrer = 'M60,24 A27,27 0 1 0 65,38 M62,6 L62,25 L43,25'; coche = 'M12,40 L30,58 L64,20' }
 $script:suite = $null; $script:plage = $null; $script:avance = 0
 function Nb([int]$n, [string]$un, [string]$plusieurs) { if ($n -gt 1) { "$n $plusieurs" } else { "$n $un" } }
-function Show-Page([string]$p) { foreach ($n in 'PAccueil', 'PListe', 'PApres') { $el[$n].Visibility = if ($n -eq $p) { 'Visible' } else { 'Collapsed' } } }
+function Show-Page([string]$p) { foreach ($n in 'PAccueil', 'PListe', 'PGuide', 'PApres') { $el[$n].Visibility = if ($n -eq $p) { 'Visible' } else { 'Collapsed' } } }
 function Set-Lien([string]$texte, $action) { $el.Lien.Content = $texte; $el.Lien.Visibility = if ($texte) { 'Visible' } else { 'Collapsed' }; $script:lienAction = $action }
 function Set-Gros([string]$titre, [string]$sous, [string]$icone, $action) {
     $script:plage = $null; $script:grosAction = $action
     $el.GrosTitre.Text = $titre; $el.GrosSous.Text = $sous; $el.GrosIcone.Data = [Windows.Media.Geometry]::Parse($icones[$icone])
     $el.Barre.Visibility = 'Collapsed'; $el.Gros.IsEnabled = $true; $el.Gros.Visibility = 'Visible'; [void]$el.Gros.Focus()
 }
-function Set-Barre([string]$sous) {
+function Set-Barre([string]$sous, [switch]$SansArret) {
     $script:avance = 0; $el.BarreTitre.Text = '0 %'; $el.BarreFond.Width = 32; $el.BarreSous.Text = $sous
-    $el.Gros.Visibility = 'Collapsed'; $el.Barre.Visibility = 'Visible'; Set-Lien ''
+    $el.Gros.Visibility = 'Collapsed'; $el.Barre.Visibility = 'Visible'
+    if ($SansArret) { Set-Lien '' } else { Set-Lien 'Arrêter' { Stop-Travail } }
 }
 # $script:plage : part de la barre occupée par l'étape en cours (0 à 60 %, puis 60 à 100 %...). Elle ne recule jamais.
 function Set-Avance([double]$pct) {
@@ -772,10 +837,11 @@ function Show-Accueil([string]$titre = "Ton PC est lent ?`nAppuie sur le bouton 
     Show-Page 'PAccueil'; $el.AccTitre.Text = $titre; $el.AccSous.Text = $sous
     $el.AccSous.Visibility = if ($sous) { 'Visible' } else { 'Collapsed' }; $el.Etapes.Visibility = if ($sous) { 'Collapsed' } else { 'Visible' }
     Set-Lien 'Options avancées' { Show-Avancees }
-    Set-Gros 'Accélérer mon PC' "L'appli te demande avant de changer quoi que ce soit" 'fleche' { Start-Examen }
+    Set-Gros 'Vérifier mon PC' "L'appli te demande avant de changer quoi que ce soit" 'fleche' { Start-Examen }
 }
 function Show-Avancees {
     $el.VueSimple.Visibility = 'Collapsed'; $el.VueAvancee.Visibility = 'Visible'
+    [void]$win.Dispatcher.BeginInvoke([Action]{ Initialize-Avancees }, [Windows.Threading.DispatcherPriority]::Background)
     Set-Lien 'Retour' {
         if ($script:proc -or $script:job -or $script:prog) { $el.Status.Text = 'Attends la fin de ce qui est en cours.'; return }
         $el.VueAvancee.Visibility = 'Collapsed'; $el.VueSimple.Visibility = 'Visible'; Show-Accueil
@@ -799,6 +865,7 @@ function Show-Trouve([bool]$turboOk) {
     $scan = if ($turboOk) { Import-Clixml "$dir\Turbo\scan.xml" }
     $script:verts = @($scan.Items | Where-Object { $_ -and $_.Niveau -eq 'vert' -and $_.Cat -ne 'appli' })
     $script:majs = @(Get-ItemsMaj)
+    $script:conseils = @($scan.Conseils | Where-Object { $_ })
     $script:choses = @()
     if (Get-Coches 'verts') {
         $script:choses += @{ Id = 'prog'; Poids = 10; Fait = 'On coupe ce qui ne sert à rien'
@@ -806,31 +873,77 @@ function Show-Trouve([bool]$turboOk) {
     }
     if ($script:netOk -and $script:r.Go -ge 0.05) {
         $script:choses += @{ Id = 'fichiers'; Poids = 15; Fait = 'On supprime les fichiers inutiles'; Nom = 'Des fichiers inutiles prennent de la place'; Gain = '{0:N1} Go à libérer' -f $script:r.Go
-            Quoi = 'Fichiers temporaires et caches. Tes photos, tes documents et tes jeux restent là.' }
+            Quoi = 'Windows les recrée si besoin. Tes photos, tes documents et tes jeux restent là.' }
     }
     if (Get-Coches 'majs') {
         $script:choses += @{ Id = 'maj'; Poids = 75; Fait = 'On installe les mises à jour, ça peut être long'; Quoi = "C'est le plus long. Ferme tes logiciels avant."
             Liste = { Select-Liste 'majs' 'Mises à jour' $infoMaj } }
     }
-    if (-not $script:choses) {
+    if (-not $script:choses -and -not $script:conseils) {
         if (-not $turboOk -and -not $script:netOk) {
             Show-Accueil "L'analyse n'a pas marché." "Redémarre ton PC et réessaie. Le détail est dans les options avancées, bouton « Voir le journal »."
             $el.GrosTitre.Text = 'Réessayer'; return
         }
-        Show-Accueil 'Ton PC est déjà au top.' 'Rien à couper, rien à nettoyer, tout est à jour.'
+        if ($script:r.Illisible -or -not $script:netOk) { Show-Accueil 'Rien à régler.' "Les mises à jour n'ont pas pu être vérifiées. Réessaie plus tard, ou regarde dans Paramètres > Windows Update et dans le Microsoft Store." }
+        else { Show-Accueil 'Ton PC est déjà au top.' 'Rien à couper, rien à nettoyer, tout est à jour.' }
         Set-Gros "C'est bon, fermer" 'Tu peux jouer' 'coche' { $win.Close() }; return
     }
-    foreach ($i in 0..2) {
-        $c = $script:choses[$i]; $l = $el["L$i"]
+    $script:ligneConseil = if ($script:conseils) { $script:choses.Count } else { -1 }
+    $n = $script:choses.Count + [int][bool]$script:conseils
+    foreach ($i in 0..3) {
+        $c = $script:choses[$i]; $l = $el["L$i"]; $l.Height = if ($n -gt 3) { 78 } else { 108 }
         $l.Visibility = if ($c) { 'Visible' } else { 'Collapsed' }; if (-not $c) { continue }
         $c.L = $i; $l.Tag = $null; $l.IsChecked = $true; $l.IsHitTestVisible = $l.Focusable = $true
-        $el["L${i}Liste"].Visibility = if ($c.Liste) { 'Visible' } else { 'Collapsed' }
+        $el["L${i}Liste"].Content = 'Voir la liste'; $el["L${i}Liste"].Visibility = if ($c.Liste) { 'Visible' } else { 'Collapsed' }
     }
-    Show-Page 'PListe'; Set-Lien 'Retour' { Show-Accueil }
-    $n = $script:choses.Count
+    Show-Choses
+}
+function Show-Choses {
+    Show-Page 'PListe'; Set-Lien 'Retour' { Show-Accueil }; Show-LigneConseil; $script:retourGuide = { Show-Choses }
+    $n = $script:choses.Count + [int][bool]$script:conseils
     $el.LisTitre.Text = if ($n -gt 1) { "$n choses ralentissent ton PC" } else { '1 chose ralentit ton PC' }
-    $el.LisSous.Text = "Appuie sur le bouton jaune pour $(if ($n -gt 1) { 'tout régler' } else { 'la régler' }). Décoche une ligne si tu n'en veux pas."
+    if (-not $script:choses) {
+        $el.LisSous.Text = "Le reste est bon. L'appli ne peut pas faire ce réglage à ta place, mais elle te montre comment."
+        Set-Gros 'Voir comment faire' 'Quelques minutes, étape par étape' 'fleche' { Show-Conseil 0 }; return
+    }
+    # Pas de promesse exagérée : couper des programmes aide surtout le démarrage, et les jeux seulement quand la mémoire manque.
+    $go = [math]::Round((New-Object Microsoft.VisualBasic.Devices.ComputerInfo).TotalPhysicalMemory / 1GB)
+    $el.LisSous.Text = "Appuie sur le bouton jaune, ou décoche une ligne si tu n'en veux pas.`n" + $(if ($go -ge 15) { "À quoi t'attendre : un démarrage plus rapide et plus de place. Avec $go Go de mémoire, peu de différence dans les jeux." } else { "À quoi t'attendre : un démarrage plus rapide, et moins de ralentissements en jeu avec tes $go Go de mémoire." })
     Set-Gros '' '' 'fleche' { Start-Regler }; Update-Choses
+}
+# Ce que l'appli ne peut pas faire à ta place : une ligne sans case, qui ouvre la marche à suivre.
+function Show-LigneConseil {
+    $i = $script:ligneConseil; if ($i -lt 0) { return }
+    $c = $script:conseils[0]; $n = $script:conseils.Count; $l = $el["L$i"]
+    $l.Visibility = 'Visible'; $l.Tag = 'conseil'; $l.IsChecked = $false; $l.IsHitTestVisible = $l.Focusable = $true
+    $el["L${i}Nom"].Text = $c.Titre; $el["L${i}Quoi"].Text = "À faire toi-même. $($c.Quoi)"; $el["L${i}Gain"].Visibility = 'Collapsed'
+    $el["L${i}Liste"].Content = if ($n -gt 1) { "Voir les $n conseils" } else { 'Comment faire' }; $el["L${i}Liste"].Visibility = 'Visible'
+}
+$guides = @{
+    bios      = @('Redémarrer dans le BIOS', "Enregistre d'abord ce que tu as d'ouvert", 'redemarrer', { Start-Bios })
+    affichage = @('Ouvrir les réglages', "La page d'affichage de Windows", 'fleche', { Start-Process 'ms-settings:display-advanced' })
+    barre     = @('Ouvrir les réglages', 'La page de la barre des tâches de Windows', 'fleche', { Start-Process 'ms-settings:taskbar' })
+    gros      = @('Voir mes gros fichiers', "Rien n'est supprimé sans ton accord", 'fleche', { Show-Avancees; $el.GrosFichiers.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) })
+    lire      = @("J'ai compris", '', 'coche', { & $script:retourGuide })
+}
+function Show-Conseil([int]$k) {
+    $script:conseilVu = $k; $c = $script:conseils[$k]; $n = $script:conseils.Count
+    $el.GuTitre.Text = $c.Titre; $el.GuQuoi.Text = $c.Quoi; $el.GuEtapes.Children.Clear(); $num = 0
+    foreach ($e in $c.Etapes) {
+        $num++; $d = New-Object Windows.Controls.DockPanel -Property @{ Margin = '0,0,0,12' }
+        $t = New-Object Windows.Controls.TextBlock -Property @{ Text = "$num"; Width = 46; FontSize = 34; LineHeight = 34; LineStackingStrategy = 'BlockLineHeight'; FontWeight = 'SemiBold'; Foreground = (& $couleur '#F5C945'); VerticalAlignment = 'Top' }
+        $t.SetResourceReference([Windows.Controls.TextBlock]::FontFamilyProperty, 'Titre')
+        [void]$d.Children.Add($t); [void]$d.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $e; FontSize = 21; TextWrapping = 'Wrap'; VerticalAlignment = 'Center' })); [void]$el.GuEtapes.Children.Add($d)
+    }
+    Show-Page 'PGuide'
+    if ($k + 1 -lt $n) { Set-Lien "Conseil suivant ($($k + 2) sur $n)" { Show-Conseil ($script:conseilVu + 1) } } else { Set-Lien 'Retour' { & $script:retourGuide } }
+    $g = $guides[$(if ($c.Action) { "$($c.Action)" } else { 'lire' })]; Set-Gros $g[0] $g[1] $g[2] $g[3]
+}
+function Start-Bios {
+    $null = & "$sys\shutdown.exe" /r /fw /t 0 2>&1
+    if (-not $LASTEXITCODE) { return }
+    $el.GuQuoi.Text = "Ton PC ne sait pas ouvrir le BIOS tout seul : redémarre, puis appuie plusieurs fois sur la touche indiquée."
+    Set-Gros 'Redémarrer mon PC' "Enregistre d'abord ce que tu as d'ouvert" 'redemarrer' { Start-Redemarrage }
 }
 function Update-Choses {
     foreach ($c in $script:choses) {
@@ -841,7 +954,7 @@ function Update-Choses {
             if ($d) {
                 $c.Nom = Nb $d.Count "programme s'ouvre pour rien" "programmes s'ouvrent pour rien"
                 $c.Quoi = (($d | Select-Object -First 3 | ForEach-Object Texte) -join ', ') + $(if ($d.Count -gt 3) { '… ' } else { '. ' }) + $(if ($a) { "Et $(Nb $a 'réglage' 'réglages') de Windows." } else { 'Tu pourras les ouvrir toi-même.' })
-            } else { $c.Nom = Nb $a 'réglage de Windows à corriger' 'réglages de Windows à corriger'; $c.Quoi = (($v | Select-Object -First 3 | ForEach-Object Texte) -join ', ') + $(if ($a -gt 3) { '…' }) }
+            } else { $c.Nom = Nb $a 'réglage de Windows à corriger' 'réglages de Windows à corriger'; $c.Quoi = (($v | Sort-Object { $_.Texte -notmatch ' ' } | Select-Object -First 3 | ForEach-Object Texte) -join ', ') + $(if ($a -gt 3) { '…' }) }
         }
         if ($c.Id -eq 'maj') {
             $v = @(Get-Coches 'majs'); $o = ($v | Measure-Object Octets -Sum).Sum
@@ -870,6 +983,7 @@ function Select-Liste([string]$nom, [string]$titre, [string]$info) {
 # 3. Régler : une chose après l'autre, chaque ligne montre où ça en est.
 function Start-Regler {
     $script:file3 = New-Object Collections.Queue; $script:faites = @(); $script:ratees = 0
+    $script:arret = $false; if ($script:ligneConseil -ge 0) { $el["L$($script:ligneConseil)"].IsHitTestVisible = $false; $el["L$($script:ligneConseil)Liste"].Visibility = 'Collapsed' }
     $total = 0; foreach ($c in $script:choses) { if ($el["L$($c.L)"].IsChecked) { $script:file3.Enqueue($c); $total += $c.Poids } else { $el["L$($c.L)"].Visibility = 'Collapsed' } }
     if (-not $total) { return }
     $fait = 0
@@ -882,12 +996,17 @@ function Start-Regler {
     Set-Barre ''; Start-Chose
 }
 function Start-Chose {
+    if ($script:arret) {  # « Arrêter » : le reste n'est pas lancé
+        foreach ($c in $script:file3) { $el["L$($c.L)Gain"].Text = 'Pas fait' }; $script:file3.Clear(); Show-Fini; return
+    }
     if (-not $script:file3.Count) { Show-Fini; return }
     $script:chose = $c = $script:file3.Dequeue(); $i = $c.L
     $el["L$i"].Tag = 'ici'; $el["L${i}Gain"].Text = 'En cours'; $el.BarreSous.Text = $c.Fait; $script:plage = $c.Plage
     $script:suite = { param($ok)
-        $i = $script:chose.L; $el["L$i"].Tag = if ($ok) { $null } else { 'rate' }; $el["L$i"].IsChecked = $ok; $el["L${i}Gain"].Text = if ($ok) { 'Fait' } else { 'Pas pu' }
-        if ($ok) { $script:faites += $script:chose.Id } else { $script:ratees++ }
+        $b = $script:r.Bons; $x = $script:r.Rates; $maj = $script:chose.Id -eq 'maj'
+        if ($maj -and $x -and -not $b) { $ok = $false }  # aucune mise à jour n'est passée : ce n'est pas « Fait »
+        $i = $script:chose.L; $el["L$i"].Tag = if ($ok) { $null } else { 'rate' }; $el["L$i"].IsChecked = $ok -and -not $script:arret; $el["L${i}Gain"].Text = if (-not $ok) { 'Pas pu' } elseif ($script:arret) { 'Arrêté' } elseif ($maj -and $x) { "$b sur $($b + $x)" } else { 'Fait' }
+        if ($ok) { $script:faites += $script:chose.Id }; if (-not $ok -or ($maj -and $x)) { $script:ratees++ }
         Start-Chose
     }
     switch ($c.Id) {
@@ -896,12 +1015,15 @@ function Start-Chose {
         'maj'      { Start-Tache 'majpilotes,logiciels' $false ((Get-Coches 'majs' | ForEach-Object Valeur) -join ',') }
     }
 }
-function Start-Redemarrage { shutdown.exe /r /t 0 }  # sans /f : un logiciel avec un travail non enregistré peut encore l'arrêter
+function Start-Redemarrage { & "$sys\shutdown.exe" /r /t 0 }  # sans /f : un logiciel avec un travail non enregistré peut encore l'arrêter
 function Show-Fini {
+    Show-Page 'PListe'; Show-LigneConseil; $script:retourGuide = { Show-Fini }
     $redemarrer = 'prog' -in $script:faites -or 'maj' -in $script:faites
-    $el.LisTitre.Text = if (-not $script:faites) { "Ça n'a pas marché" } elseif ($redemarrer) { "C'est fait, redémarre ton PC" } else { "C'est fait" }
-    $el.LisSous.Text = if ($script:ratees) { 'Une partie a raté : redémarre et recommence. Le détail est dans les options avancées, bouton « Voir le journal ».' }
+    $el.LisTitre.Text = if ($script:arret) { "C'est arrêté$(if ($redemarrer) { ', redémarre ton PC' })" } elseif (-not $script:faites) { "Ça n'a pas marché" } elseif ($redemarrer) { "C'est fait, redémarre ton PC" } else { "C'est fait" }
+    $el.LisSous.Text = if ($script:arret) { 'Ce qui était déjà fait reste fait. Relance l''appli quand tu veux pour la suite.' }
+                       elseif ($script:ratees) { 'Une partie a raté : redémarre et recommence. Le détail est dans les options avancées, bouton « Voir le journal ».' }
                        elseif ('prog' -in $script:faites) { "Rouvre l'appli après le redémarrage : tu verras la différence." } else { 'Tout est réglé.' }
+    if ($script:ligneConseil -ge 0) { $el.LisSous.Text += "`nIl te reste un réglage à faire toi-même : regarde la dernière ligne avant de redémarrer." }
     if ($redemarrer) {
         Set-Lien 'Redémarrer plus tard' { Show-Accueil }
         Set-Gros 'Redémarrer mon PC' "Enregistre d'abord ce que tu as d'ouvert" 'redemarrer' { Start-Redemarrage }
@@ -933,13 +1055,13 @@ function Show-Apres($x) {
     }
     $s = if ($a.Boot -and $paires[0][0] -like 'Temps*') { [int]$a.Boot - [int]$m.Boot } else { 0 }
     $el.ApTitre.Text = if ($s -ge 1) { "Ton PC démarre $(Nb $s 'seconde' 'secondes') plus vite" }
-                       elseif ($a.Ram - $m.Ram -ge 100MB) { "$(Taille ($a.Ram - $m.Ram)) de mémoire en plus pour tes jeux" }
+                       elseif ($a.Ram - $m.Ram -ge 100MB) { "$(Taille ($a.Ram - $m.Ram)) de mémoire libérée" }
                        elseif ($a.Processus -gt $m.Processus) { "$(Nb ($a.Processus - $m.Processus) 'programme' 'programmes') de moins en fond" } else { 'Ton PC est réglé' }
     $el.ApNote.Text = if ($el.ApTitre.Text -eq 'Ton PC est réglé') { 'Pas de vraie différence mesurée : ton PC était déjà en bon état.' } else { 'Refais-le une fois par mois, ou quand ton PC redevient lent.' }
     Show-Page 'PApres'
     Set-Lien 'Remettre mes programmes comme avant' {
         if ([Windows.MessageBox]::Show($win, "Remettre tous les réglages d'avant le Turbo ?`n`nLes protections rallumées restent actives.", 'Jmb Optimizer', 'YesNo', 'Question') -ne 'Yes') { return }
-        Show-Page 'PAccueil'; $el.AccTitre.Text = "Attends un instant,`non remet tout comme avant."; $el.Etapes.Visibility = 'Hidden'; Set-Barre 'On remet tes réglages'; $script:plage = 0, 100
+        Show-Page 'PAccueil'; $el.AccTitre.Text = "Attends un instant,`non remet tout comme avant."; $el.Etapes.Visibility = 'Hidden'; Set-Barre 'On remet tes réglages' -SansArret; $script:plage = 0, 100
         $script:suite = { param($ok)
             if (-not $ok) { Show-Accueil "Ça n'a pas marché." 'Réessaie avec « Annuler le Turbo » dans les options avancées.'; return }
             Show-Accueil "C'est remis comme avant.`nRedémarre ton PC." 'Les réglages reviennent après le redémarrage.'
@@ -951,11 +1073,15 @@ function Show-Apres($x) {
 }
 $el.Gros.Add_Click({ if (-not $script:proc) { & $script:grosAction } })
 $el.Lien.Add_Click({ & $script:lienAction })
-foreach ($i in 0..2) { $el["L$i"].Add_Click({ Update-Choses }) }
-$el.L0Liste.Add_Click({ & $script:choses[0].Liste }); $el.L1Liste.Add_Click({ & $script:choses[1].Liste }); $el.L2Liste.Add_Click({ & $script:choses[2].Liste })
+foreach ($i in 0..3) {
+    $el["L$i"].Add_Click({ if ($this.Tag -eq 'conseil') { $this.IsChecked = $false; Show-Conseil 0 } else { Update-Choses } })
+    $el["L${i}Liste"].Add_Click({ $k = [int]$this.Name.Substring(1, 1); if ($el["L$k"].Tag -eq 'conseil') { Show-Conseil 0 } else { & $script:choses[$k].Liste } })
+}
 Show-Accueil
 $aVoir = Get-TurboAVoir
 if ($aVoir) { Start-Comparer $aVoir }
+if ($Nouveau) { $win.Add_ContentRendered({ [void][Windows.MessageBox]::Show($win, "Jmb Optimizer est installé dans un dossier protégé.`n`nLa prochaine fois, ouvre-le avec son icône sur ton bureau. Tu peux supprimer le dossier téléchargé.", 'Jmb Optimizer') }) }
+if ($pasInstallee) { $el.Status.Text = "L'appli n'a pas pu s'installer dans Program Files ($pasInstallee). Elle marche quand même depuis ce dossier." }
 
 # --- Boutons
 $el.Analyse.Add_Click({ Start-Tache $analyse $true })
@@ -970,8 +1096,10 @@ $el.Lancer.Add_Click({
 })
 $el.Min.Add_Click({ $win.WindowState = 'Minimized' })
 $el.Close.Add_Click({ $win.Close() })
+$el.Arret.Add_Click({ Stop-Travail })
+$el.Restaurer.Add_Click({ Start-Process "$sys\rstrui.exe" })
 $el.Demarrage.Add_Click({ Start-Process 'ms-settings:startupapps' })
-$el.Journal.Add_Click({ if (Test-Path "$dir\journal.txt") { notepad "$dir\journal.txt" } })
+$el.Journal.Add_Click({ if (Test-Path "$dir\journal.txt") { & "$sys\notepad.exe" "$dir\journal.txt" } })
 
 # --- Mise à jour : compare version.txt à la dernière release GitHub ; le bouton n'apparaît que s'il y a plus récent.
 # Le code téléchargé tourne en administrateur chez tes potes : protège le compte GitHub avec la double authentification.
@@ -1000,21 +1128,11 @@ $majTimer.Add_Tick({
     } catch {}
 })
 $majTimer.Start()
-# Copie seulement les fichiers qui changent : les polices ouvertes par l'appli sont verrouillées (nouvelle police = nouveau nom de fichier).
-function Copy-Nouveau([string]$de, [string]$vers) {
-    $de = (Get-Item -LiteralPath $de).FullName
-    foreach ($f in Get-ChildItem -LiteralPath $de -Recurse -File) {
-        $cible = Join-Path $vers $f.FullName.Substring($de.Length).TrimStart('\')
-        if ((Test-Path -LiteralPath $cible) -and (Get-FileHash -LiteralPath $cible).Hash -eq (Get-FileHash -LiteralPath $f.FullName).Hash) { continue }
-        $null = New-Item (Split-Path $cible) -ItemType Directory -Force
-        Copy-Item -LiteralPath $f.FullName $cible -Force -ErrorAction Stop
-    }
-}
 $el.Maj.Add_Click({
     if ($script:proc) { $el.Status.Text = 'Attends la fin du nettoyage avant de mettre à jour.'; return }
     $el.Maj.IsEnabled = $false; $el.Status.Text = $el.Maj.Content = 'Téléchargement de la mise à jour…'
     $win.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)  # affiche le texte avant de télécharger
-    $tmp = Join-Path $env:TEMP "jmb-maj-$([guid]::NewGuid().ToString('N'))"  # nom imprévisible : personne ne peut préparer un piège à cet endroit
+    $tmp = Join-Path $dir "maj-$([guid]::NewGuid().ToString('N'))"  # dans le dossier protégé : rien ne peut changer les fichiers entre la vérification et la copie
     try {
         if ("$script:zipUrl" -notlike "https://github.com/$depot/releases/download/*") { throw 'adresse de téléchargement inattendue' }
         Invoke-WebRequest $script:zipUrl -OutFile "$tmp.zip" -UseBasicParsing -ErrorAction Stop
@@ -1023,8 +1141,8 @@ $el.Maj.Add_Click({
         Expand-Archive "$tmp.zip" $tmp -Force -ErrorAction Stop
         if (-not (Test-Path "$tmp\Interface.ps1")) { throw 'zip incomplet' }  # zip cassé : on ne touche à rien
         Get-ChildItem $tmp -Recurse -File | Unblock-File
-        Copy-Nouveau $tmp $dir  # journal.txt n'est pas dans le zip : il est gardé
-        Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\Interface.ps1`""
+        Copy-Nouveau $tmp $dir; if ($dir -eq $protege) { Register-Appli }  # journal.txt n'est pas dans le zip : il est gardé
+        Open-Appli $dir
         $win.Close()
     } catch {
         $el.Status.Text = "Mise à jour impossible ($($_.Exception.Message)). Réessaie plus tard."; $el.Maj.IsEnabled = $true; $el.Maj.Content = 'Mise à jour'
@@ -1032,6 +1150,6 @@ $el.Maj.Add_Click({
     } finally { Remove-Item "$tmp.zip", $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 })
 
-$win.Add_Closing({ if ($script:proc) { $_.Cancel = $true; $el.Status.Text = $el.BarreSous.Text = 'Attends la fin avant de fermer, sinon le travail serait coupé' } })
+$win.Add_Closing({ if ($script:proc) { $_.Cancel = $true; $el.Status.Text = $el.BarreSous.Text = if ($script:stopPossible) { 'Appuie d''abord sur « Arrêter » pour fermer sans rien casser' } else { 'Attends la fin avant de fermer, sinon le travail serait coupé' } } })
 
 [void]$win.ShowDialog()

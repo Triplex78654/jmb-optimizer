@@ -5,6 +5,9 @@
 # -Mode Mesure    : ne change rien ; écrit Turbo\mesure.xml (avant / après le redémarrage).
 # Règle de sécurité : rien ici ne coupe Defender, le pare-feu, Windows Update, un anti-cheat ou les mises à jour des navigateurs.
 param([ValidateSet('Scan', 'Appliquer', 'Annuler', 'Mesure')][string]$Mode = 'Scan')
+# Seulement les modules et les chemins réservés à l'administrateur : un module ou un programme piégé posé dans le dossier de l'utilisateur serait sinon lancé en administrateur.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+$env:PSModulePath = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $dossier = Join-Path $PSScriptRoot 'Turbo'
 $fScan = Join-Path $dossier 'scan.xml'; $fChoix = Join-Path $dossier 'choix.xml'; $fEtat = Join-Path $dossier 'etat.xml'
@@ -240,7 +243,13 @@ function Find-Windows {
     $cdm = "$cv\ContentDeliveryManager"
     $pubs = foreach ($n in 'SilentInstalledAppsEnabled', 'SystemPaneSuggestionsEnabled', 'SoftLandingEnabled', 'SubscribedContent-338388Enabled', 'SubscribedContent-338389Enabled', 'SubscribedContent-338393Enabled', 'SubscribedContent-353694Enabled', 'SubscribedContent-353696Enabled') { New-ActionReg $cdm $n 0 }
     Add-Reglage fond vert 'pubs' 'Pubs, suggestions et applis installées sans demander' 'dans le menu Démarrer, les Paramètres et les notifications' (@($pubs) + (New-ActionReg "$cv\AdvertisingInfo" 'Enabled' 0))
-    Add-Reglage fond vert 'widgets' 'Widgets (météo et actualités)' 'plusieurs processus Edge en moins en arrière-plan' (New-ActionReg "$pol\Dsh" 'AllowNewsAndInterests' 0)
+    # Windows 11 récent : le pilote UCPD de Microsoft refuse ce réglage aux programmes. On ne le contourne pas, on montre où cliquer.
+    if ((Get-Service UCPD -ErrorAction SilentlyContinue).Status -eq 'Running') {
+        $w = @($script:procs | Where-Object Nom -in 'Widgets', 'WidgetService', 'WidgetBoard')
+        if ($w -and -not (Test-RegEgal "$cv\Explorer\Advanced" 'TaskbarDa' 0)) {
+            Add-Conseil 'widgets' 'Les widgets tournent en fond' "Météo et actualités : $(Taille ($w | Measure-Object Ram -Sum).Sum) de mémoire. Windows ne laisse que toi les couper." @('Appuie sur le bouton jaune : les réglages de la barre des tâches s''ouvrent.', 'Coupe l''interrupteur « Widgets ». Tu peux le remettre quand tu veux au même endroit.') 'barre'
+        }
+    } else { Add-Reglage fond vert 'widgets' 'Widgets (météo et actualités)' 'plusieurs processus Edge en moins en arrière-plan' (New-ActionReg "$pol\Dsh" 'AllowNewsAndInterests' 0) }
     Add-Reglage fond vert 'edge' 'Edge préchargé en arrière-plan' "Edge s'ouvre toujours quand tu veux ; il affichera « géré par votre organisation »" @((New-ActionReg "$pol\Edge" 'StartupBoostEnabled' 0), (New-ActionReg "$pol\Edge" 'BackgroundModeEnabled' 0))
     Add-Reglage fond vert 'p2p' "Envoi de mises à jour Windows à d'autres PC" 'tes mises à jour arrivent toujours, directement de Microsoft' (New-ActionReg "$pol\Windows\DeliveryOptimization" 'DODownloadMode' 0)
     Add-Reglage fond orange 'storefond' "Applis du Store en arrière-plan" 'coupe aussi leurs notifications (mail, alarmes, WhatsApp du Store...)' (New-ActionReg "$pol\Windows\AppPrivacy" 'LetAppsRunInBackground' 2)
@@ -362,26 +371,82 @@ function Find-Cachettes {
     if (-not $n) { '  rien de suspect.' }
 }
 # Ce qui bride le PC et qu'un logiciel ne doit pas changer tout seul (BIOS, écran, pilotes) : expliqué, pas touché.
+# Vitesse annoncée dans la référence d'une barrette (F4-3600C16..., CMK16GX4M2B3200C16, KF436C17BB, BL8G32C16U4B, CP16G4DFRA32A, UD4-3200). 0 = pas trouvée.
+function Get-VitesseVendue([string]$ref) {
+    $r = $ref.Trim().ToUpper()
+    $v = if ($r -match '(?<!\d)(\d{4})C\d{2}') { [int]$Matches[1] } elseif ($r -match '^CM\w*M\d[A-Z](\d{4})C') { [int]$Matches[1] }
+         elseif ($r -match '^KF[45](\d{2})[CSR]') { 100 * [int]$Matches[1] } elseif ($r -match '^BL\d*K?\d*G(\d{2})C') { 100 * [int]$Matches[1] }
+         elseif ($r -match '^CT\d+G[45]\w*?A(\d{2})\w?$|^CP\d+G[45]\w*?A(\d{2})\w?$') { 100 * [int]"$($Matches[1])$($Matches[2])" } elseif ($r -match 'UD[45]-(\d{4})(?!\d)') { [int]$Matches[1] } else { 0 }
+    if ($v -in 32, 3200) { 3200 } elseif ($v -ge 2133 -and $v -le 9600) { $v } else { 0 }
+}
+# Fréquence actuelle et maximale de chaque écran, à la même définition. Lecture seule.
+function Get-Ecrans {
+    if (-not ('Jmb.Ecran' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+namespace Jmb { public static class Ecran {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct DEVMODE {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName; public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+    public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+    public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency, dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct DISPLAY_DEVICE { public int cb; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString; public int StateFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string d, int n, ref DEVMODE m);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevicesW(string d, uint n, ref DISPLAY_DEVICE x, uint f);
+  public static string[] Lire() {
+    var r = new List<string>();
+    for (uint i = 0; i < 32; i++) {
+      var x = new DISPLAY_DEVICE(); x.cb = Marshal.SizeOf(x); if (!EnumDisplayDevicesW(null, i, ref x, 0)) break; if ((x.StateFlags & 1) == 0) continue;
+      var c = new DEVMODE(); c.dmSize = (short)Marshal.SizeOf(c); if (!EnumDisplaySettingsW(x.DeviceName, -1, ref c)) continue;
+      int max = c.dmDisplayFrequency; var m = new DEVMODE(); m.dmSize = (short)Marshal.SizeOf(m);
+      for (int n = 0; EnumDisplaySettingsW(x.DeviceName, n, ref m); n++) if (m.dmPelsWidth == c.dmPelsWidth && m.dmPelsHeight == c.dmPelsHeight && (m.dmDisplayFlags & 2) == 0 && m.dmDisplayFrequency > max) max = m.dmDisplayFrequency;
+      r.Add(c.dmPelsWidth + "|" + c.dmPelsHeight + "|" + c.dmDisplayFrequency + "|" + max);
+    } return r.ToArray(); } } }
+'@
+    }
+    foreach ($l in [Jmb.Ecran]::Lire()) { $a = $l -split '\|'; [pscustomobject]@{ L = [int]$a[0]; H = [int]$a[1]; Hz = [int]$a[2]; Max = [int]$a[3] } }
+}
+# Ce que l'appli ne peut pas faire à ta place, avec la marche à suivre. Le plus utile d'abord. Lu par Interface.ps1.
+$script:conseils = New-Object Collections.ArrayList
+function Add-Conseil([string]$id, [string]$titre, [string]$quoi, [string[]]$etapes, [string]$action = '') {
+    [void]$script:conseils.Add([pscustomobject]@{ Id = $id; Titre = $titre; Quoi = $quoi; Etapes = $etapes; Action = $action }); "  À faire toi-même : $titre. $quoi"
+}
 function Find-Materiel {
     "`nMatériel bridé :"
-    $n = 0
+    $portable = @((Get-CimInstance Win32_SystemEnclosure -ErrorAction SilentlyContinue).ChassisTypes | Where-Object { $_ -in 8, 9, 10, 11, 14, 30, 31, 32 }).Count -gt 0
     $ram = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue | Where-Object { $_.ConfiguredClockSpeed })
     if ($ram) {
-        $v = ($ram | Measure-Object ConfiguredClockSpeed -Minimum).Minimum; $max = ($ram | Measure-Object Speed -Maximum).Maximum
-        "  RAM : $($ram.Count) barrette(s) à $v MT/s"
-        if ($max -gt $v) { $n++; "  Elle peut monter à $max : active XMP / DOCP / EXPO dans le BIOS. Vrai gain de FPS." }
-        elseif ($v -in 2133, 2400, 2666, 4800) { $n++; "  $v est une vitesse de base : regarde l'étiquette de ta RAM ; si elle annonce plus, active XMP / DOCP / EXPO dans le BIOS." }
-        if ($ram.Count -eq 1) { $n++; '  Une seule barrette : en mettre deux identiques accélère nettement les jeux.' }
+        $v = ($ram | Measure-Object ConfiguredClockSpeed -Minimum).Minimum
+        # La barrette la plus lente décide : on prend la plus petite des vitesses annoncées.
+        $max = ($ram | ForEach-Object { [math]::Max([int]$_.Speed, (Get-VitesseVendue "$($_.PartNumber)")) } | Measure-Object -Minimum).Minimum
+        "  RAM : $($ram.Count) barrette(s) à $v MT/s, vendue(s) pour $max"
+        if (-not $portable) {
+            $cm = "$((Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue).Manufacturer)"
+            $touche, $nom = if ($cm -match 'ASUS') { 'Suppr ou F2', 'DOCP, XMP ou EXPO' } elseif ($cm -match 'ASRock') { 'F2 ou Suppr', 'XMP ou EXPO' } elseif ($cm -match 'HP|Hewlett') { 'F10', 'XMP' } elseif ($cm -match 'Dell|Lenovo') { 'F2', 'XMP' } else { 'Suppr', 'XMP ou EXPO' }
+            $etapes = @("Prends cet écran en photo : l'appli ne sera plus là pendant le réglage.", "Appuie sur le bouton jaune : ton PC redémarre dans le BIOS. Sinon, redémarre et appuie plusieurs fois sur $touche.",
+                "Cherche « $nom » (souvent dès la première page) et active le profil proposé.", "Enregistre et quitte avec F10. Si le PC ne démarre plus, éteins-le et rallume-le : il revient aux réglages d'avant tout seul, le plus souvent.")
+            if ($cm -match 'HP|Hewlett|Dell|Lenovo|Acer') { $etapes += 'Sur un PC de marque comme le tien, ce réglage est parfois absent : dans ce cas, ne change rien.' }
+            $bl = try { (Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop).ProtectionStatus } catch {}
+            if ("$bl" -eq 'On') { $etapes = @("Ton disque est chiffré : note d'abord ta clé de récupération (aka.ms/myrecoverykey), Windows peut la demander au redémarrage.") + $etapes }
+            if ($max -gt $v + 50) { Add-Conseil 'ram' 'Ta RAM tourne au ralenti' "$v au lieu de $max. Souvent plus utile pour les jeux que tout le reste." $etapes 'bios' }
+            elseif ($v -in 2133, 2400, 2666, 4800) { Add-Conseil 'ram' 'Ta RAM est peut-être au ralenti' "$v, c'est une vitesse de base. Vérifie celle écrite sur les barrettes ou sur ta facture." (@("Regarde la vitesse écrite sur tes barrettes ou ta facture. Si c'est $v, ne change rien.") + $etapes) 'bios' }
+        }
     }
-    foreach ($g in Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.CurrentRefreshRate -gt 1 }) {
-        "  Écran sur $($g.Name) : $($g.CurrentRefreshRate) Hz"
-        if ($g.CurrentRefreshRate -le 60) { $n++; '  Si ton écran est un 120 Hz ou plus : Paramètres > Affichage > Affichage avancé, choisis la fréquence la plus haute.' }
-    }
-    foreach ($d in Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -ErrorAction SilentlyContinue | Where-Object { $_.ConfigManagerErrorCode -notin 22, 45 } | Select-Object -First 10) { $n++; "  Pilote en erreur (code $($d.ConfigManagerErrorCode)) : $(if ($d.Name) { $d.Name } else { $d.DeviceID })" }
-    foreach ($d in Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object { "$($_.MediaType)" -eq 'HDD' }) { "  Disque dur classique : $($d.FriendlyName). Mets Windows et tes jeux sur un SSD." }
+    try {
+        foreach ($e in Get-Ecrans) {
+            "  Écran $($e.L) x $($e.H) : $($e.Hz) Hz, maximum $($e.Max) Hz"
+            if ($e.Hz -gt 1 -and $e.Max -ge $e.Hz + 10) {
+                Add-Conseil "ecran$($e.Max)" "Ton écran est bloqué à $($e.Hz) Hz" "Il peut monter à $($e.Max) Hz : l'image sera bien plus fluide." @('Appuie sur le bouton jaune : les réglages de Windows s''ouvrent.', 'Si tu as plusieurs écrans, choisis le bon en haut de la page.', "Descends jusqu'à « Choisir une fréquence d'actualisation » et prends $($e.Max) Hz.", 'Si l''image disparaît, ne touche à rien : Windows revient en arrière tout seul après 15 secondes.') 'affichage'
+            }
+        }
+    } catch { "  Écrans : pas lus ($($_.Exception.Message))" }
+    $sys = try { Get-Partition -DriveLetter $env:SystemDrive[0] -ErrorAction Stop | Get-Disk -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop } catch {}
+    if ("$(@($sys)[0].MediaType)" -eq 'HDD') { Add-Conseil 'hdd' 'Windows est sur un vieux type de disque' 'Un SSD changerait tout : démarrage, ouverture des jeux, chargements.' @('Achète un SSD (500 Go au moins), au format accepté par ton PC.', 'Fais copier Windows dessus, ou réinstalle-le.', 'Garde ton disque actuel pour stocker tes fichiers.') }
     $c = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'" -ErrorAction SilentlyContinue
-    if ($c.Size -and $c.FreeSpace / $c.Size -lt 0.1) { $n++; "  Disque $env:SystemDrive presque plein ($(Taille $c.FreeSpace) libres) : ça ralentit Windows, libère de la place." }
-    if (-not $n) { '  rien trouvé.' }
+    if ($c.Size -and $c.FreeSpace / $c.Size -lt 0.1) { Add-Conseil 'plein' 'Ton disque est presque plein' "Il reste $(Taille $c.FreeSpace) : ça ralentit Windows." @('Appuie sur le bouton jaune : l''appli cherche tes plus gros fichiers.', 'Coche ceux dont tu n''as plus besoin : ils vont à la corbeille.', 'Vide la corbeille pour récupérer la place.') 'gros' }
+    if ($ram.Count -eq 1 -and @(Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction SilentlyContinue | Where-Object MemoryDevices -gt 1).Count) { Add-Conseil 'barrette' 'Tu as une seule barrette de RAM' 'En mettre deux identiques accélère nettement beaucoup de jeux.' @('Regarde la référence de ta barrette (écrite dessus).', 'Achète la même, ou un lot de deux.', 'Installe-les dans les emplacements conseillés par la notice de ta carte mère.') }
+    foreach ($d in Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -ErrorAction SilentlyContinue | Where-Object { $_.ConfigManagerErrorCode -notin 22, 45 } | Select-Object -First 10) { "  Pilote en erreur (code $($d.ConfigManagerErrorCode)) : $(if ($d.Name) { $d.Name } else { $d.DeviceID })" }
+    if (-not $script:conseils.Count) { '  rien à faire.' }
 }
 
 function Start-Scan {
@@ -411,7 +476,7 @@ function Start-Scan {
     }
     if ($script:gardes.Count) { "`nGardé exprès ($($script:gardes.Count)) :"; $script:gardes | Sort-Object | ForEach-Object { "  $_" } }
     $rang = @{ vert = 0; orange = 1 }
-    [pscustomobject]@{ Mesure = $m; Avant = $avant; Items = @($script:items | Sort-Object Groupe, { $rang[$_.Niveau] }, { -$_.Ram }, Texte) } | Export-Clixml $fScan -Depth 6 -Encoding UTF8
+    [pscustomobject]@{ Mesure = $m; Avant = $avant; Conseils = @($script:conseils); Items = @($script:items | Sort-Object Groupe, { $rang[$_.Niveau] }, { -$_.Ram }, Texte) } | Export-Clixml $fScan -Depth 6 -Encoding UTF8
     "`n$($script:items.Count) élément(s) trouvé(s), rien n'a été changé."
 }
 
@@ -533,6 +598,7 @@ function Start-Appliquer {
     New-PointRestauration; Pct 15
     $ok = 0; $rates = 0; $i = 0
     foreach ($c in $choix) {
+        if (Test-Path -LiteralPath "$PSScriptRoot\arret.flag") { "Arrêté à ta demande : $($choix.Count - $i) réglage(s) pas faits."; break }  # « Arrêter » dans l'appli
         $err = $null
         foreach ($a in @($c.Actions)) {
             $f = $null
