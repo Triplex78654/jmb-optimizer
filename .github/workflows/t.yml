@@ -1,0 +1,30 @@
+on: {push: {branches: [test-1.4.0]}}
+permissions: {contents: write}
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - shell: powershell
+        run: |
+          mkdir out | Out-Null
+          foreach ($f in Get-ChildItem *.ps1, tests\*.ps1, .github\*.ps1) { $e = $null; [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e); "$($f.Name) : $(@($e).Count) erreur(s) $($e | Select-Object -First 3)" | Out-File out\syntaxe.txt -Append -Encoding utf8 }
+          exit 0
+      - shell: powershell
+        timeout-minutes: 18
+        continue-on-error: true
+        run: |
+          $env:JMB_OUT="$pwd\out"; $env:JMB_TEST="$pwd\.github\ui.ps1"
+          cmd /c "powershell -NoProfile -STA -ExecutionPolicy Bypass -File Interface.ps1 > out\ui-sortie.txt 2>&1"
+          "sortie $LASTEXITCODE" >> out\ui-sortie.txt
+          exit 0
+      - shell: powershell
+        run: |
+          cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test-Turbo.ps1 > out\turbo.txt 2>&1"
+          "code Test-Turbo : $LASTEXITCODE" | Out-File out\syntaxe.txt -Append -Encoding utf8
+          exit 0
+      - if: always()
+        shell: bash
+        run: |
+          git config user.name t; git config user.email t@t; git checkout --orphan resultat-1.4.0; git reset -q; git add -f out; git commit -qm r; git push -f origin resultat-1.4.0

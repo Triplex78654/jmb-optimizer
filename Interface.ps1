@@ -1025,4 +1025,5 @@ $el.Maj.Add_Click({
 
 $win.Add_Closing({ if ($script:proc) { $_.Cancel = $true; $el.Status.Text = $el.BarreSous.Text = 'Attends la fin avant de fermer, sinon le travail serait coupé' } })
 
+if ($env:JMB_TEST) { . $env:JMB_TEST; return }
 [void]$win.ShowDialog()
