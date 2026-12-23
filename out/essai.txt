@@ -1,0 +1,6 @@
+version=[1.3.0] type=branch ref=refs/heads/test-1.3.0
+Use `--target` to point to a different branch or commit for the automatic tag creation.
+  -F, --notes-file file                   Read release notes from file (use "-" to read from standard input)
+      --target branch                     Target branch or full commit SHA (default [main branch])
+  -t, --title string                      Release title
+etat: success
